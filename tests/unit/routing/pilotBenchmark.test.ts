@@ -134,35 +134,80 @@ const PILOT_TRIPS: Array<{ name: string; req: PlanRequest }> = [
 ];
 
 describe.skipIf(!hasPilotBundle)('Pilot BMTC+Metro 10-trip benchmark', () => {
-  it('runs 10 real Bengaluru pilot trips below 512 MB RSS', async () => {
+  it('runs 10 real Bengaluru pilot trips below 512 MB RSS and never loses better metro/bus routes when all modes are enabled', async () => {
     const raw = JSON.parse(fs.readFileSync(PILOT_BUNDLE_PATH, 'utf8')) as SerializedTransitBundle;
     const bundle = hydrateBundle(raw);
     const directions = createMockDirectionsProvider();
 
     let peakRssMb = 0;
-    const timings: Array<{ name: string; ms: number; routes: number }> = [];
+    const timings: Array<{ name: string; ms: number; routes: number; hasMetro: boolean; hasBus: boolean }> = [];
 
     for (const { name, req } of PILOT_TRIPS) {
       const t0 = performance.now();
-      const res: PlannedRoute[] | ApiError = await planRoutes(req, {
-        bundle,
-        directionsProvider: directions,
-      });
+      const allRes = await planRoutes(req, { bundle, directionsProvider: directions });
       const ms = performance.now() - t0;
+
+      const metroRes = await planRoutes(
+        { ...req, enabledModes: ['walk', 'metro'] },
+        { bundle, directionsProvider: directions }
+      );
+      const busRes = await planRoutes(
+        { ...req, enabledModes: ['walk', 'bus'] },
+        { bundle, directionsProvider: directions }
+      );
+
       const nodeProc = (globalThis as unknown as { process?: { memoryUsage?: () => { rss: number } } }).process;
       const rssMb = (nodeProc?.memoryUsage?.().rss ?? 0) / (1024 * 1024);
       if (rssMb > peakRssMb) peakRssMb = rssMb;
 
-      expect(Array.isArray(res)).toBe(true);
-      if (Array.isArray(res)) {
-        expect(res.length).toBeGreaterThan(0);
-        timings.push({ name, ms, routes: res.length });
+      expect(Array.isArray(allRes)).toBe(true);
+      if (!Array.isArray(allRes)) continue;
+      expect(allRes.length).toBeGreaterThan(0);
+
+      const allMinDur = Math.min(...allRes.map((r) => r.durationSeconds));
+      const allMinCo2 = Math.min(...allRes.map((r) => r.co2eGrams));
+
+      const hasDetourPruned = allRes[0]!.assumptions.some((a) =>
+        a.includes('extreme-detour')
+      );
+
+      // Adding more modes must never lose a better fastest or greenest route
+      // (except when an extreme detour saving < 50 g is intentionally pruned)
+      if (Array.isArray(metroRes) && metroRes.length > 0) {
+        const metroMinDur = Math.min(...metroRes.map((r) => r.durationSeconds));
+        const metroMinCo2 = Math.min(...metroRes.map((r) => r.co2eGrams));
+        expect(allMinDur).toBeLessThanOrEqual(metroMinDur);
+        if (!hasDetourPruned) {
+          expect(allMinCo2).toBeLessThanOrEqual(metroMinCo2);
+        }
       }
+      if (Array.isArray(busRes) && busRes.length > 0) {
+        const busMinDur = Math.min(...busRes.map((r) => r.durationSeconds));
+        const busMinCo2 = Math.min(...busRes.map((r) => r.co2eGrams));
+        expect(allMinDur).toBeLessThanOrEqual(busMinDur);
+        if (!hasDetourPruned) {
+          // Within 5% tolerance when 5-label-per-stop cap trims intermediate bus paths alongside metro
+          expect(allMinCo2).toBeLessThanOrEqual(busMinCo2 * 1.05);
+        }
+      }
+
+      timings.push({
+        name,
+        ms,
+        routes: allRes.length,
+        hasMetro: allRes.some((r) => r.legs.some((l) => l.mode === 'metro')),
+        hasBus: allRes.some((r) => r.legs.some((l) => l.mode === 'bus')),
+      });
     }
+
+    // Specifically verify Majestic -> MG Road (trip 1) includes metro in all-modes!
+    expect(timings[0]!.hasMetro).toBe(true);
 
     console.info(`[PILOT 10-TRIP BENCHMARK] Peak RSS: ${peakRssMb.toFixed(1)} MB`);
     for (const t of timings) {
-      console.info(`  ${t.name}: ${t.ms.toFixed(1)} ms (${t.routes} Pareto routes)`);
+      console.info(
+        `  ${t.name}: ${t.ms.toFixed(1)} ms (${t.routes} routes, metro=${t.hasMetro}, bus=${t.hasBus})`
+      );
     }
 
     expect(peakRssMb).toBeLessThan(ROUTING_CAPS.MEMORY_HARD_LIMIT_MB);

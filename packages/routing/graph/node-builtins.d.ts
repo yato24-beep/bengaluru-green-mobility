@@ -7,8 +7,17 @@ declare module 'node:fs' {
   export function mkdirSync(path: string, options?: { recursive?: boolean }): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function readFileSync(path: string, encoding: 'utf8'): string;
-  export function writeFileSync(path: string, data: string): void;
-  export function statSync(path: string): { mtime: Date };
+  export function writeFileSync(path: string, data: string | Uint8Array): void;
+  export function statSync(path: string): { mtime: Date; size: number };
+  export function openSync(path: string, flags: string): number;
+  export function readSync(
+    fd: number,
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number | null
+  ): number;
+  export function closeSync(fd: number): void;
   export function createReadStream(
     path: string,
     options?: { encoding?: 'utf8'; highWaterMark?: number }
@@ -43,6 +52,10 @@ declare module 'node:crypto' {
     update(data: Uint8Array | string): void;
     digest(encoding: 'hex'): string;
   };
+}
+
+declare module 'node:zlib' {
+  export function inflateRawSync(buf: Uint8Array): Uint8Array;
 }
 
 declare module 'node:child_process' {

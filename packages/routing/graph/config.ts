@@ -26,4 +26,8 @@ export const ROUTING_CAPS = {
   WALK_SPEED_MPS: 1.25,
   /** Default cycling speed (m/s, ~15 km/h) for fallback estimation. */
   CYCLE_SPEED_MPS: 4.17,
+  /** Maximum detour multiplier relative to the fastest candidate (e.g. 2.5x). */
+  MAX_DETOUR_MULTIPLIER: 2.5,
+  /** Minimum extra duration (seconds) before detour pruning triggers (30 min). */
+  MAX_DETOUR_EXTRA_SECONDS: 30 * 60,
 } as const;

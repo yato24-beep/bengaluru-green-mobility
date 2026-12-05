@@ -1,6 +1,7 @@
 import { calculateLegEmissions } from '../../carbon/calculate';
 import { DEFAULT_FACTOR_REGISTRY, type FactorRegistry } from '../../carbon/factors/factorRegistry';
 import type { DirectionsProvider } from '../graph/bundle.types';
+import { ROUTING_CAPS } from '../graph/config';
 import type { DataQuality, PlanRequest, PlannedRoute, RouteLeg } from '../graph/tempTypes';
 import { formatKolkataIso, type KolkataTimeContext } from './calendarWindow';
 import type { LabelStep } from './label';
@@ -122,6 +123,40 @@ export function filterParetoCandidates(candidates: RawRouteCandidate[]): RawRout
 }
 
 /**
+ * Documented maximum-detour rule:
+ * Drops candidates that take > `MAX_DETOUR_MULTIPLIER` (2.5x) AND > `MAX_DETOUR_EXTRA_SECONDS`
+ * (30 min) longer than a faster option while saving less than 50 g CO2e compared to it,
+ * preventing absurd detours (e.g. 95 min to save 5 g over a 15 min metro route).
+ */
+export function pruneAbsurdDetours(candidates: RawRouteCandidate[]): {
+  kept: RawRouteCandidate[];
+  prunedCount: number;
+} {
+  if (candidates.length <= 1) return { kept: candidates, prunedCount: 0 };
+
+  const MIN_SIGNIFICANT_SAVINGS_G = 50;
+
+  const kept = candidates.filter((c) => {
+    for (const f of candidates) {
+      if (f === c) continue;
+      const isMuchSlower =
+        c.durationSeconds > f.durationSeconds * ROUTING_CAPS.MAX_DETOUR_MULTIPLIER &&
+        c.durationSeconds - f.durationSeconds > ROUTING_CAPS.MAX_DETOUR_EXTRA_SECONDS;
+      const co2Savings = f.co2eGrams - c.co2eGrams;
+      if (isMuchSlower && co2Savings < MIN_SIGNIFICANT_SAVINGS_G) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  return {
+    kept: kept.length > 0 ? kept : candidates,
+    prunedCount: candidates.length - (kept.length > 0 ? kept.length : candidates.length),
+  };
+}
+
+/**
  * Merges consecutive transit connections sharing the same `tripId` into a single leg
  * (summing distance & CO2, keeping first departure, last arrival, and full geometry).
  */
@@ -174,13 +209,14 @@ export function mergeConsecutiveTripLegs(steps: LabelStep[]): LabelStep[] {
  * qualifying labels in `assumptions[]` so the contract's single `label` field is preserved.
  */
 export function labelAndFormatRoutes(
-  candidates: RawRouteCandidate[],
+  rawCandidates: RawRouteCandidate[],
   timeCtx: KolkataTimeContext,
   departSec: number,
   feedVersion: string,
   excludedMissingFactors: string[],
   capExceeded = false
 ): PlannedRoute[] {
+  const { kept: candidates, prunedCount } = pruneAbsurdDetours(rawCandidates);
   if (candidates.length === 0) return [];
 
   let greenestIdx = 0;
@@ -263,6 +299,11 @@ export function labelAndFormatRoutes(
     if (capExceeded) {
       assumptions.push(
         'Warning: Search expansion cap reached; transit results may be incomplete.'
+      );
+    }
+    if (prunedCount > 0) {
+      assumptions.push(
+        `Pruned ${prunedCount} extreme-detour option(s) exceeding ${ROUTING_CAPS.MAX_DETOUR_MULTIPLIER}x fastest duration and +${ROUTING_CAPS.MAX_DETOUR_EXTRA_SECONDS / 60} min.`
       );
     }
     if (extraRoles.length > 0) {

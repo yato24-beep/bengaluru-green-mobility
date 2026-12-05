@@ -197,14 +197,16 @@ export async function runTransitSearch(
       bundle.stops,
       enabledSet,
       maxWalkPerLeg,
-      directionsProvider
+      directionsProvider,
+      bundle
     );
     const egressStops = await snapStopsWithinWalkLimit(
       request.destination,
       bundle.stops,
       enabledSet,
       maxWalkPerLeg,
-      directionsProvider
+      directionsProvider,
+      bundle
     );
     const egressByStop = new Map<number, (typeof egressStops)[number]>();
     for (const eg of egressStops) {

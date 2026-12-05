@@ -6,11 +6,11 @@
  * Run: `node packages/routing/graph/buildPilotBundle.ts`
  */
 
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
+import { inflateRawSync } from 'node:zlib';
 import type {
   AgencyManifestEntry,
   RouteMetadata,
@@ -184,24 +184,88 @@ async function downloadAndHash(url: string, destPath: string): Promise<{ sha256:
   return { sha256: hash.digest('hex'), downloadedAt: stat.mtime.toISOString() };
 }
 
-function extractZip(zipPath: string, outDir: string): void {
+/**
+ * Pure Node.js cross-platform ZIP extractor (works on Windows, macOS, and Linux
+ * with zero external dependencies). Reads only the central directory and extracts
+ * needed `.txt` GTFS files one at a time to keep memory low.
+ */
+export function extractZip(zipPath: string, outDir: string): void {
   const marker = path.join(outDir, 'stops.txt');
   if (fs.existsSync(marker)) return;
   if (fs.existsSync(outDir)) {
     fs.rmSync(outDir, { recursive: true, force: true });
   }
-  fs.mkdirSync(path.dirname(outDir), { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
 
-  // Use PowerShell .NET ZipFile extraction (zero npm dependencies)
-  execFileSync(
-    'powershell',
-    [
-      '-NoProfile',
-      '-Command',
-      `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${zipPath}', '${outDir}')`,
-    ],
-    { stdio: 'inherit' }
-  );
+  const fileSize = fs.statSync(zipPath).size;
+  const fd = fs.openSync(zipPath, 'r');
+  try {
+    // 1. Locate End of Central Directory (EOCD) in last 65KB
+    const tailLen = Math.min(fileSize, 65557);
+    const tailBuf = new Uint8Array(tailLen);
+    fs.readSync(fd, tailBuf, 0, tailLen, fileSize - tailLen);
+    const tailView = new DataView(tailBuf.buffer, tailBuf.byteOffset, tailBuf.byteLength);
+
+    let eocdPos = -1;
+    for (let i = tailLen - 22; i >= 0; i--) {
+      if (tailView.getUint32(i, true) === 0x06054b50) {
+        eocdPos = i;
+        break;
+      }
+    }
+    if (eocdPos === -1) {
+      throw new Error(`Invalid ZIP (EOCD not found): ${zipPath}`);
+    }
+
+    const cdSize = tailView.getUint32(eocdPos + 12, true);
+    const cdOffset = tailView.getUint32(eocdPos + 16, true);
+    const cdBuf = new Uint8Array(cdSize);
+    fs.readSync(fd, cdBuf, 0, cdSize, cdOffset);
+    const cdView = new DataView(cdBuf.buffer, cdBuf.byteOffset, cdBuf.byteLength);
+
+    const decoder = new TextDecoder('utf8');
+    let offset = 0;
+
+    while (offset + 46 <= cdSize) {
+      if (cdView.getUint32(offset, true) !== 0x02014b50) break;
+      const compressionMethod = cdView.getUint16(offset + 10, true);
+      const compressedSize = cdView.getUint32(offset + 20, true);
+      const nameLen = cdView.getUint16(offset + 28, true);
+      const extraLen = cdView.getUint16(offset + 30, true);
+      const commentLen = cdView.getUint16(offset + 32, true);
+      const localHeaderOffset = cdView.getUint32(offset + 42, true);
+
+      const entryName = decoder.decode(cdBuf.subarray(offset + 46, offset + 46 + nameLen));
+      offset += 46 + nameLen + extraLen + commentLen;
+
+      if (entryName.endsWith('/') || !entryName.endsWith('.txt')) continue;
+      const safeName = path.basename(entryName);
+
+      // Read local file header to find exact data start
+      const lfh = new Uint8Array(30);
+      fs.readSync(fd, lfh, 0, 30, localHeaderOffset);
+      const lfhView = new DataView(lfh.buffer, lfh.byteOffset, lfh.byteLength);
+      const lfhNameLen = lfhView.getUint16(26, true);
+      const lfhExtraLen = lfhView.getUint16(28, true);
+      const dataOffset = localHeaderOffset + 30 + lfhNameLen + lfhExtraLen;
+
+      const compBuf = new Uint8Array(compressedSize);
+      fs.readSync(fd, compBuf, 0, compressedSize, dataOffset);
+
+      let outData: Uint8Array;
+      if (compressionMethod === 0) {
+        outData = compBuf;
+      } else if (compressionMethod === 8) {
+        outData = inflateRawSync(compBuf);
+      } else {
+        throw new Error(`Unsupported ZIP compression method ${compressionMethod} for ${entryName}`);
+      }
+
+      fs.writeFileSync(path.join(outDir, safeName), outData);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export async function buildPilotBundle(): Promise<{
@@ -416,22 +480,35 @@ export async function buildPilotBundle(): Promise<{
     checkMemory(`finished ${feed.id}`);
   }
 
-  // 6. Build bounded walk transfers (<= 350m, max 3 nearest per stop, especially bus <-> metro)
+  // 6. Build bounded walk transfers (<= 350m): keep up to 3 nearest same-mode stops
+  //    AND always keep at least the nearest opposite-mode stop (bus <-> metro).
   const transfers: WalkTransfer[] = [];
   for (let i = 0; i < stops.length; i++) {
     const a = stops[i]!;
-    const nearby: Array<{ j: number; dist: number }> = [];
+    const sameMode: Array<{ j: number; dist: number }> = [];
+    const oppMode: Array<{ j: number; dist: number }> = [];
+    const aIsMetro = a.modes.includes('metro');
+
     for (let j = 0; j < stops.length; j++) {
       if (i === j) continue;
       const b = stops[j]!;
       if (Math.abs(a.lat - b.lat) > 0.004 || Math.abs(a.lon - b.lon) > 0.004) continue;
       const dist = Math.round(haversineMeters(a.lat, a.lon, b.lat, b.lon) * 1.2);
       if (dist <= 350) {
-        nearby.push({ j, dist });
+        const bIsMetro = b.modes.includes('metro');
+        if (aIsMetro !== bIsMetro) {
+          oppMode.push({ j, dist });
+        } else {
+          sameMode.push({ j, dist });
+        }
       }
     }
-    nearby.sort((x, y) => x.dist - y.dist);
-    for (const n of nearby.slice(0, 3)) {
+
+    sameMode.sort((x, y) => x.dist - y.dist);
+    oppMode.sort((x, y) => x.dist - y.dist);
+
+    const chosen = [...oppMode.slice(0, 2), ...sameMode.slice(0, 3)];
+    for (const n of chosen) {
       transfers.push({
         fromStop: i,
         toStop: n.j,
