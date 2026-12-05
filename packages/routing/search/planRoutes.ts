@@ -1,5 +1,6 @@
 import { DEFAULT_FACTOR_REGISTRY, type FactorRegistry } from '../../carbon/factors/factorRegistry';
 import type { DirectionsProvider, TransitBundle } from '../graph/bundle.types';
+import { ROUTING_CAPS } from '../graph/config';
 import { createFakeTransitBundle, createMockDirectionsProvider } from '../graph/fakeNetwork';
 import type { ApiError, PlanRequest, PlannedRoute } from '../graph/tempTypes';
 import {
@@ -14,6 +15,7 @@ export type PlanRoutesDeps = {
   bundle: TransitBundle;
   directionsProvider: DirectionsProvider;
   factorRegistry?: FactorRegistry;
+  maxExpansionsOverride?: number;
 };
 
 let defaultDepsCache: PlanRoutesDeps | null = null;
@@ -58,7 +60,8 @@ export async function planRoutes(
     request,
     deps.bundle,
     deps.directionsProvider,
-    registry
+    registry,
+    deps.maxExpansionsOverride
   );
 
   if (!transitResult.ok) {
@@ -100,6 +103,13 @@ export async function planRoutes(
         retryable: false,
       };
     }
+    if (transitResult.capExceeded) {
+      return {
+        code: 'SEARCH_CAP_EXCEEDED',
+        message: `Search aborted after exceeding ${deps.maxExpansionsOverride ?? ROUTING_CAPS.MAX_EXPANSIONS} expansions with no completed routes.`,
+        retryable: false,
+      };
+    }
     return {
       code: 'NO_SCHEDULED_ROUTE',
       message: 'No scheduled route found for the requested origin, destination, and time window.',
@@ -112,6 +122,7 @@ export async function planRoutes(
     transitResult.timeCtx,
     transitResult.departSec,
     deps.bundle.manifest.feedVersion,
-    allMissingFactors
+    allMissingFactors,
+    transitResult.capExceeded
   );
 }

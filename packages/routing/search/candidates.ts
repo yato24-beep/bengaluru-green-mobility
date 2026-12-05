@@ -122,6 +122,54 @@ export function filterParetoCandidates(candidates: RawRouteCandidate[]): RawRout
 }
 
 /**
+ * Merges consecutive transit connections sharing the same `tripId` into a single leg
+ * (summing distance & CO2, keeping first departure, last arrival, and full geometry).
+ */
+export function mergeConsecutiveTripLegs(steps: LabelStep[]): LabelStep[] {
+  if (steps.length <= 1) return steps;
+  const merged: LabelStep[] = [];
+
+  for (const step of steps) {
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      prev.tripId !== undefined &&
+      prev.tripId === step.tripId &&
+      prev.mode === step.mode &&
+      (step.mode === 'bus' || step.mode === 'metro')
+    ) {
+      const lastGeom = prev.geometry[prev.geometry.length - 1];
+      const firstNew = step.geometry[0];
+      const skipFirst =
+        lastGeom &&
+        firstNew &&
+        lastGeom.lat === firstNew.lat &&
+        lastGeom.lon === firstNew.lon;
+
+      merged[merged.length - 1] = {
+        ...prev,
+        to: step.to,
+        toName: step.toName,
+        arrSec: step.arrSec,
+        distanceMeters: prev.distanceMeters + step.distanceMeters,
+        co2eGrams: Math.round((prev.co2eGrams + step.co2eGrams) * 100) / 100,
+        geometry: skipFirst
+          ? [...prev.geometry, ...step.geometry.slice(1)]
+          : [...prev.geometry, ...step.geometry],
+        timeSource:
+          prev.timeSource === 'frequency_estimate' || step.timeSource === 'frequency_estimate'
+            ? 'frequency_estimate'
+            : prev.timeSource,
+      };
+    } else {
+      merged.push(step);
+    }
+  }
+
+  return merged;
+}
+
+/**
  * Assigns primary labels (Greenest > Fastest > Balanced) and records secondary
  * qualifying labels in `assumptions[]` so the contract's single `label` field is preserved.
  */
@@ -130,7 +178,8 @@ export function labelAndFormatRoutes(
   timeCtx: KolkataTimeContext,
   departSec: number,
   feedVersion: string,
-  excludedMissingFactors: string[]
+  excludedMissingFactors: string[],
+  capExceeded = false
 ): PlannedRoute[] {
   if (candidates.length === 0) return [];
 
@@ -188,7 +237,8 @@ export function labelAndFormatRoutes(
     const primaryLabel: PlannedRoute['label'] = qualifying[0] ?? 'Alternative';
     const extraRoles = qualifying.slice(1);
 
-    const legs: RouteLeg[] = c.steps.map((s) => ({
+    const mergedSteps = mergeConsecutiveTripLegs(c.steps);
+    const legs: RouteLeg[] = mergedSteps.map((s) => ({
       mode: s.mode,
       from: s.from,
       to: s.to,
@@ -210,6 +260,11 @@ export function labelAndFormatRoutes(
     const assumptions: string[] = [
       'Operational tailpipe/grid emissions only; lifecycle impacts excluded.',
     ];
+    if (capExceeded) {
+      assumptions.push(
+        'Warning: Search expansion cap reached; transit results may be incomplete.'
+      );
+    }
     if (extraRoles.length > 0) {
       assumptions.push(`Also qualifies as: ${extraRoles.join(', ')}.`);
     }
