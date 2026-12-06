@@ -2,12 +2,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { StopsIndex, Timetable } from 'minotor';
 import { describe, expect, it } from 'vitest';
-import { hydrateBundle, type SerializedTransitBundle } from '../../../packages/routing/graph/bundle.types';
-import { ROUTING_CAPS } from '../../../packages/routing/graph/config';
-import { createMockDirectionsProvider } from '../../../packages/routing/graph/fakeNetwork';
-import type { PlanRequest } from '../../../packages/routing/graph/tempTypes';
-import { planRoutes } from '../../../packages/routing/search/planRoutes';
-import { planRoutesMinotor } from '../../../packages/routing/search/planRoutesMinotor';
+import { hydrateBundle, type SerializedTransitBundle } from '../../packages/routing/graph/bundle.types';
+import { ROUTING_CAPS } from '../../packages/routing/graph/config';
+import { createMockDirectionsProvider } from '../../packages/routing/graph/fakeNetwork';
+import type { PlanRequest } from '../../packages/routing/graph/tempTypes';
+import { planRoutes } from '../../packages/routing/search/planRoutes';
+import { planRoutesMinotor } from '../../packages/routing/search/planRoutesMinotor';
 
 const MINOTOR_DIR = path.resolve(process.cwd(), '.gtfs-cache', 'minotor');
 const PILOT_BUNDLE_PATH = path.resolve(process.cwd(), '.gtfs-cache', 'pilot-bengaluru-bundle.json');

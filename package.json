@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run tests/unit",
+    "test:experimental": "vitest run tests/experimental/minotorComparison.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.7.3",
