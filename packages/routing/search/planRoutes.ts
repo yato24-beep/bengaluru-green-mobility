@@ -68,6 +68,24 @@ export async function planRoutes(
     return transitResult.error;
   }
 
+  // Check feed calendar range when agencies define feedStart / feedEnd (non-simulated feeds)
+  const agencies = deps.bundle.manifest.agencies;
+  if (
+    agencies.length > 0 &&
+    !deps.bundle.manifest.feedVersion.startsWith('simulated') &&
+    !deps.bundle.manifest.feedVersion.startsWith('stress')
+  ) {
+    const minStart = agencies.reduce((a, b) => (a.feedStart < b.feedStart ? a : b)).feedStart;
+    const maxEnd = agencies.reduce((a, b) => (a.feedEnd > b.feedEnd ? a : b)).feedEnd;
+    if (transitResult.timeCtx.dateStr < minStart || transitResult.timeCtx.dateStr > maxEnd) {
+      return {
+        code: 'DATE_OUTSIDE_FEED_RANGE',
+        message: `departAt date ${transitResult.timeCtx.dateStr} is outside the feed calendar range (${minStart} to ${maxEnd}).`,
+        retryable: false,
+      };
+    }
+  }
+
   const transitCandidates: RawRouteCandidate[] = transitResult.candidates.map((c) => ({
     durationSeconds: c.durationSeconds,
     co2eGrams: c.co2eGrams,

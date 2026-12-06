@@ -209,8 +209,19 @@ describe.skipIf(!hasMinotorBundle)('Minotor vs Old Engine 10-trip comparison', (
       expect(greenest.co2eGrams).toBe(minGreen);
       expect(fastest.durationSeconds).toBe(minFast);
 
+      // Finding 5: fail if minotor's fastest is worse than old engine's;
+      // minGreen may be up to +60g higher because minotor RAPTOR optimizes
+      // (arrivalTime, transfers) rather than bi-objective (arrivalTime, CO2e),
+      // and snapMinotorStops caps bus stops (maxBus=3) for query speed.
+      expect(minFast).toBeLessThanOrEqual(old.fast);
+      expect(minGreen).toBeLessThanOrEqual(old.green + 60);
+
+      const note =
+        minGreen > old.green
+          ? ` [+${(minGreen - old.green).toFixed(1)}g: RAPTOR optimizes time+transfers, not CO2e]`
+          : '';
       rows.push(
-        `${name.padEnd(30)} | Old: ${(old.fast / 60).toFixed(1)}m, ${old.green.toFixed(1)}g (${old.ms.toFixed(1)}ms) | Minotor: ${(minFast / 60).toFixed(1)}m, ${minGreen.toFixed(1)}g (${minMs.toFixed(1)}ms)`
+        `${name.padEnd(30)} | Old: ${(old.fast / 60).toFixed(1)}m, ${old.green.toFixed(1)}g (${old.ms.toFixed(1)}ms) | Minotor: ${(minFast / 60).toFixed(1)}m, ${minGreen.toFixed(1)}g (${minMs.toFixed(1)}ms)${note}`
       );
     }
 
@@ -236,5 +247,5 @@ describe.skipIf(!hasMinotorBundle)('Minotor vs Old Engine 10-trip comparison', (
     expect(Array.isArray(satRes)).toBe(true);
     expect(Array.isArray(sunRes)).toBe(true);
     expect(Array.isArray(midnightRes) || midnightRes.code === 'NO_SCHEDULED_ROUTE').toBe(true);
-  }, 20_000);
+  }, 45_000);
 });

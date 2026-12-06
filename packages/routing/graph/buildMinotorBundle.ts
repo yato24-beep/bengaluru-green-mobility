@@ -10,8 +10,6 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
-import { GtfsParser, StraightLineTransferGenerator, standardGtfsProfile } from 'minotor/parser';
-import { downloadAndHash, extractZip } from './buildPilotBundle.ts';
 
 const CACHE_DIR = path.resolve(process.cwd(), '.gtfs-cache');
 const MERGED_DIR = path.join(CACHE_DIR, 'merged-gtfs');
@@ -310,7 +308,36 @@ async function writeZipFromDir(dirPath: string, zipPath: string, fileNames: stri
   });
 }
 
+export async function stepDownloadAndExtract(): Promise<number> {
+  const { downloadAndHash, extractZip } = await import('./buildPilotBundle.ts');
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  for (const feed of FEEDS) {
+    await downloadAndHash(feed.url, feed.zipPath);
+    extractZip(feed.zipPath, feed.extractDir);
+  }
+  return checkMem('download-extract');
+}
+
+export async function stepStops(): Promise<{ stopsCount: number; peakRssMb: number }> {
+  const { GtfsParser, StraightLineTransferGenerator, standardGtfsProfile } = await import('minotor/parser');
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const transferGen = new StraightLineTransferGenerator({
+    maxDistanceMeters: 350,
+    walkingSpeedKmh: 4.5,
+    detourFactor: 1.2,
+    changePenaltyMinutes: 3,
+  });
+  const parser = new GtfsParser(MERGED_ZIP, standardGtfsProfile, transferGen);
+  const stopsIndex = await parser.parseStops();
+  const stopsCount = stopsIndex.size();
+  fs.writeFileSync(path.join(OUT_DIR, 'stops.bin'), stopsIndex.serialize());
+  const peak = checkMem('after parseStops');
+  return { stopsCount, peakRssMb: peak };
+}
+
 export async function parseSingleDayTimetable(key: string, isoDate: string): Promise<{ bytes: number; peakRssMb: number }> {
+  const { GtfsParser, StraightLineTransferGenerator, standardGtfsProfile } = await import('minotor/parser');
+  fs.mkdirSync(OUT_DIR, { recursive: true });
   const transferGen = new StraightLineTransferGenerator({
     maxDistanceMeters: 350,
     walkingSpeedKmh: 4.5,
@@ -325,64 +352,59 @@ export async function parseSingleDayTimetable(key: string, isoDate: string): Pro
   return { bytes: bin.byteLength, peakRssMb: peak };
 }
 
+/**
+ * Thin launcher: runs download/extract, merge, zip, stops, and each day's
+ * timetable in separate sequential child processes so parent + active child
+ * stays strictly under 512 MB from a clean cache.
+ */
 export async function buildMinotorBundle(): Promise<{
   outDir: string;
   stopsCount: number;
-  peakRssMb: number;
+  peakTreeRssMb: number;
 }> {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  checkMem('start');
+  const scriptPath = path.resolve(process.cwd(), 'packages/routing/graph/buildMinotorBundle.ts');
+  let peakTreeRssMb = 0;
 
-  // Ensure raw feeds are downloaded and extracted (works from a clean cache)
-  for (const feed of FEEDS) {
-    await downloadAndHash(feed.url, feed.zipPath);
-    extractZip(feed.zipPath, feed.extractDir);
-  }
+  const runChild = (args: string[], label: string): string => {
+    const out = execFileSync(
+      process.execPath,
+      ['--max-old-space-size=192', scriptPath, ...args],
+      { encoding: 'utf8' }
+    );
+    const parentRssMb = process.memoryUsage().rss / (1024 * 1024);
+    const m = out.match(/CHILD_PEAK_MB\s+([\d.]+)/);
+    const childPeak = m ? Number(m[1]) : 0;
+    const treeTotal = parentRssMb + childPeak;
+    if (treeTotal > peakTreeRssMb) peakTreeRssMb = treeTotal;
+    console.log(
+      `  [${label}] parent=${parentRssMb.toFixed(1)} MB + child=${childPeak.toFixed(1)} MB = tree ${treeTotal.toFixed(1)} MB`
+    );
+    if (treeTotal > HARD_MEM_MB) {
+      throw new Error(`Process-tree memory cap exceeded at ${label}: ${treeTotal.toFixed(1)} MB > ${HARD_MEM_MB} MB`);
+    }
+    return out;
+  };
 
-  console.log('Streaming and merging BMTC + Metro GTFS with prefixed IDs...');
-  await mergeGtfsStreaming();
-  checkMem('after mergeGtfsStreaming');
-
-  console.log('Packaging merged-gtfs.zip (streaming STORE)...');
-  await writeZipFromDir(MERGED_DIR, MERGED_ZIP, TARGET_FILES);
-  checkMem('after writeZipFromDir');
-
-  console.log('Parsing stops with minotor (standardGtfsProfile)...');
-  const transferGen = new StraightLineTransferGenerator({
-    maxDistanceMeters: 350,
-    walkingSpeedKmh: 4.5,
-    detourFactor: 1.2,
-    changePenaltyMinutes: 3,
-  });
-  const parser = new GtfsParser(MERGED_ZIP, standardGtfsProfile, transferGen);
-  const stopsIndex = await parser.parseStops();
-  const stopsCount = stopsIndex.size();
-  fs.writeFileSync(path.join(OUT_DIR, 'stops.bin'), stopsIndex.serialize());
-  checkMem('after parseStops');
+  console.log('Running buildMinotorBundle (thin sequential launcher)...');
+  runChild(['--step', 'download-extract'], 'download-extract');
+  runChild(['--step', 'merge'], 'merge');
+  runChild(['--step', 'zip'], 'zip');
+  const stopsOut = runChild(['--step', 'stops'], 'stops');
+  const stopsMatch = stopsOut.match(/STOPS_COUNT\s+(\d+)/);
+  const stopsCount = stopsMatch ? Number(stopsMatch[1]) : 0;
 
   const dates = [
-    { key: 'weekday', iso: '2026-12-07T00:00:00Z' }, // Monday
-    { key: 'saturday', iso: '2026-12-12T00:00:00Z' }, // Saturday
-    { key: 'sunday', iso: '2026-12-13T00:00:00Z' }, // Sunday
+    { key: 'weekday', iso: '2026-12-07T00:00:00Z' },
+    { key: 'saturday', iso: '2026-12-12T00:00:00Z' },
+    { key: 'sunday', iso: '2026-12-13T00:00:00Z' },
   ];
 
   const timetableSizes: Record<string, number> = {};
-  const scriptPath = path.resolve(process.cwd(), 'packages/routing/graph/buildMinotorBundle.ts');
-
   for (const { key, iso } of dates) {
-    console.log(`Building minotor timetable for ${key} (${iso.slice(0, 10)}) in isolated process...`);
-    const out = execFileSync(
-      process.execPath,
-      [scriptPath, '--parse-day', key, iso],
-      { encoding: 'utf8' }
-    );
-    const match = out.match(/TIMETABLE_DONE\s+(\S+)\s+(\d+)\s+([\d.]+)/);
-    if (match) {
-      timetableSizes[key] = Number(match[2]);
-      const childPeak = Number(match[3]);
-      if (childPeak > peakRssMb) peakRssMb = childPeak;
-      console.log(`  ${key}: ${(timetableSizes[key]! / 1024).toFixed(1)} KB, child peak RSS=${childPeak.toFixed(1)} MB`);
-    }
+    const dayOut = runChild(['--step', 'parse-day', key, iso], `parse-day:${key}`);
+    const m = dayOut.match(/TIMETABLE_BYTES\s+(\d+)/);
+    if (m) timetableSizes[key] = Number(m[1]);
   }
 
   const manifest = {
@@ -391,34 +413,63 @@ export async function buildMinotorBundle(): Promise<{
     transferRadiusMeters: 350,
     stopsCount,
     timetableBytes: timetableSizes,
-    peakRssMb: Math.round(peakRssMb * 10) / 10,
+    peakTreeRssMb: Math.round(peakTreeRssMb * 10) / 10,
     feeds: FEEDS.map((f) => ({ prefix: f.prefix, url: f.url, licence: f.licence })),
   };
   fs.writeFileSync(path.join(OUT_DIR, 'minotor-manifest.json'), JSON.stringify(manifest, null, 2));
 
-  return {
-    outDir: OUT_DIR,
-    stopsCount,
-    peakRssMb,
-  };
+  return { outDir: OUT_DIR, stopsCount, peakTreeRssMb };
 }
 
 const isMain = process.argv[1]?.endsWith('buildMinotorBundle.ts');
 if (isMain) {
-  if (process.argv[2] === '--parse-day' && process.argv[3] && process.argv[4]) {
-    parseSingleDayTimetable(process.argv[3], process.argv[4])
-      .then(({ bytes, peakRssMb: peak }) => {
-        console.log(`TIMETABLE_DONE ${process.argv[3]} ${bytes} ${peak.toFixed(1)}`);
+  const step = process.argv[2] === '--step' ? process.argv[3] : null;
+  if (step === 'download-extract') {
+    stepDownloadAndExtract()
+      .then((peak) => console.log(`CHILD_PEAK_MB ${peak.toFixed(1)}`))
+      .catch((e) => {
+        console.error(e);
+        process.exit(1);
+      });
+  } else if (step === 'merge') {
+    mergeGtfsStreaming()
+      .then(() => console.log(`CHILD_PEAK_MB ${checkMem('merge').toFixed(1)}`))
+      .catch((e) => {
+        console.error(e);
+        process.exit(1);
+      });
+  } else if (step === 'zip') {
+    writeZipFromDir(MERGED_DIR, MERGED_ZIP, TARGET_FILES)
+      .then(() => console.log(`CHILD_PEAK_MB ${checkMem('zip').toFixed(1)}`))
+      .catch((e) => {
+        console.error(e);
+        process.exit(1);
+      });
+  } else if (step === 'stops') {
+    stepStops()
+      .then(({ stopsCount, peakRssMb: peak }) => {
+        console.log(`STOPS_COUNT ${stopsCount}`);
+        console.log(`CHILD_PEAK_MB ${peak.toFixed(1)}`);
       })
-      .catch((err) => {
-        console.error(err);
+      .catch((e) => {
+        console.error(e);
+        process.exit(1);
+      });
+  } else if (step === 'parse-day' && process.argv[4] && process.argv[5]) {
+    parseSingleDayTimetable(process.argv[4], process.argv[5])
+      .then(({ bytes, peakRssMb: peak }) => {
+        console.log(`TIMETABLE_BYTES ${bytes}`);
+        console.log(`CHILD_PEAK_MB ${peak.toFixed(1)}`);
+      })
+      .catch((e) => {
+        console.error(e);
         process.exit(1);
       });
   } else {
     buildMinotorBundle()
       .then((res) => {
         console.log('Minotor bundle built:', res.outDir);
-        console.log(`Stops: ${res.stopsCount}, Peak RSS: ${res.peakRssMb.toFixed(1)} MB (limit ${HARD_MEM_MB} MB)`);
+        console.log(`Stops: ${res.stopsCount}, Process-tree Peak RSS: ${res.peakTreeRssMb.toFixed(1)} MB (limit ${HARD_MEM_MB} MB)`);
       })
       .catch((err) => {
         console.error(err);

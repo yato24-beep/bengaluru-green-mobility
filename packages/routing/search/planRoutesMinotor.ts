@@ -35,6 +35,12 @@ export type MinotorPlanDeps = {
   directionsProvider: DirectionsProvider;
   factorRegistry?: FactorRegistry;
   feedVersion?: string;
+  feedRange?: { startDate: string; endDate: string };
+};
+
+const DEFAULT_FEED_RANGE = {
+  startDate: '2026-11-09',
+  endDate: '2027-12-04',
 };
 
 const routerCache = new WeakMap<Timetable, Router>();
@@ -62,7 +68,7 @@ function isMetroStop(stop: Stop): boolean {
 function getTimetableKeyForDate(dateStr: string): keyof MinotorTimetables {
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return 'weekday';
-  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun, 6=Sat
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   if (day === 0) return 'sunday';
   if (day === 6) return 'saturday';
   return 'weekday';
@@ -81,8 +87,8 @@ async function snapMinotorStops(
   enabledModes: ReadonlySet<TransportMode>,
   maxWalkMeters: number,
   directionsProvider: DirectionsProvider,
-  maxMetro = 3,
-  maxBus = 6
+  maxMetro = 2,
+  maxBus = 3
 ): Promise<SnappedMinotorStop[]> {
   const effectiveWalkCap = Math.min(maxWalkMeters, ROUTING_CAPS.MAX_WALK_LEG_METERS);
   if (effectiveWalkCap <= 0) return [];
@@ -139,6 +145,7 @@ async function snapMinotorStops(
       });
     }
   }
+  results.sort((a, b) => a.durationSeconds - b.durationSeconds);
   return results;
 }
 
@@ -147,9 +154,56 @@ function isVehicleLeg(leg: MinotorLeg): leg is Extract<MinotorLeg, { route: unkn
 }
 
 /**
- * Minotor-backed `planRoutes` using merged BMTC + Namma Metro timetables,
- * keeping our existing contract, carbon calculator, walk limit, leg merging,
- * detour rule, and Greenest/Fastest/Balanced labels.
+ * Computes vehicle leg distance and full stop-sequence geometry along the trip's
+ * stops in `Timetable` (instead of straight-line from/to * 1.2).
+ */
+function computeVehicleLegPath(
+  timetable: Timetable,
+  stopsIndex: StopsIndex,
+  leg: Extract<MinotorLeg, { route: unknown }>,
+  fallbackFrom: LatLon,
+  fallbackTo: LatLon
+): { distanceMeters: number; geometry: LatLon[] } {
+  const routes = timetable.routesPassingThrough(leg.from.id);
+  for (const r of routes) {
+    const info = timetable.getServiceRouteInfo(r);
+    if (info.name !== leg.route.name || info.type !== leg.route.type) continue;
+
+    const fromIdx = r.stops.indexOf(leg.from.id);
+    if (fromIdx < 0) continue;
+    const toIdx = r.stops.indexOf(leg.to.id, fromIdx + 1);
+    if (toIdx <= fromIdx) continue;
+
+    const geometry: LatLon[] = [];
+    let totalMeters = 0;
+    let prevCoord: LatLon | null = null;
+
+    for (let k = fromIdx; k <= toIdx; k++) {
+      const st = stopsIndex.findStopById(r.stops[k]!);
+      if (st?.lat === undefined || st.lon === undefined) continue;
+      const coord: LatLon = { lat: st.lat, lon: st.lon };
+      geometry.push(coord);
+      if (prevCoord) {
+        totalMeters += Math.max(50, Math.round(haversineMeters(prevCoord, coord) * 1.2));
+      }
+      prevCoord = coord;
+    }
+
+    if (geometry.length >= 2 && totalMeters > 0) {
+      return { distanceMeters: totalMeters, geometry };
+    }
+  }
+
+  return {
+    distanceMeters: Math.max(100, Math.round(haversineMeters(fallbackFrom, fallbackTo) * 1.2)),
+    geometry: [fallbackFrom, fallbackTo],
+  };
+}
+
+/**
+ * Minotor-backed `planRoutes` using merged BMTC + Namma Metro timetables.
+ * Queries egress stops individually so later-arriving stops with shorter walks
+ * (e.g. Trinity vs MG Road) are never pruned by earlier transit arrivals.
  */
 export async function planRoutesMinotor(
   request: PlanRequest,
@@ -180,13 +234,21 @@ export async function planRoutesMinotor(
     };
   }
 
+  const feedRange = deps.feedRange ?? DEFAULT_FEED_RANGE;
+  if (timeCtx.dateStr < feedRange.startDate || timeCtx.dateStr > feedRange.endDate) {
+    return {
+      code: 'DATE_OUTSIDE_FEED_RANGE',
+      message: `departAt date ${timeCtx.dateStr} is outside the feed calendar range (${feedRange.startDate} to ${feedRange.endDate}).`,
+      retryable: false,
+    };
+  }
+
   const registry = deps.factorRegistry ?? DEFAULT_FACTOR_REGISTRY;
   const enabledSet = new Set<TransportMode>(request.enabledModes);
   const maxWalkPerLeg = Math.min(request.maxWalkMeters, ROUTING_CAPS.MAX_WALK_LEG_METERS);
   const maxTransfers = Math.min(request.maxTransfers, ROUTING_CAPS.MAX_TRANSFERS);
   const departSec = timeCtx.secOfDay;
 
-  // Pre-check carbon factors
   const excludedMissingFactors: string[] = [];
   const walkFactor = calculateLegEmissions('walk', 1000, undefined, undefined, registry);
   const busFactor = calculateLegEmissions('bus', 1000, undefined, undefined, registry);
@@ -239,35 +301,32 @@ export async function planRoutesMinotor(
     }
   }
 
-  // 2. Minotor transit search
+  // 2. Minotor transit search (querying each egress stop individually)
   if (busAllowed || metroAllowed) {
+    const activeTransitModes = new Set<TransportMode>([
+      ...(busAllowed ? ['bus' as const] : []),
+      ...(metroAllowed ? ['metro' as const] : []),
+    ]);
+
     const accessStops = await snapMinotorStops(
       request.origin,
       deps.stopsIndex,
-      new Set([...(busAllowed ? ['bus' as const] : []), ...(metroAllowed ? ['metro' as const] : [])]),
+      activeTransitModes,
       maxWalkPerLeg,
       deps.directionsProvider
     );
     const egressStops = await snapMinotorStops(
       request.destination,
       deps.stopsIndex,
-      new Set([...(busAllowed ? ['bus' as const] : []), ...(metroAllowed ? ['metro' as const] : [])]),
+      activeTransitModes,
       maxWalkPerLeg,
       deps.directionsProvider
     );
 
     if (accessStops.length > 0 && egressStops.length > 0) {
-      const egressById = new Map<number, SnappedMinotorStop>();
-      const destStopIds = new Set<number>();
-      for (const eg of egressStops) {
-        egressById.set(eg.stop.id, eg);
-        destStopIds.add(eg.stop.id);
-      }
-
       const resolveTimetable = (key: keyof MinotorTimetables): Timetable =>
         typeof deps.timetables === 'function' ? deps.timetables(key) : deps.timetables[key];
 
-      // Select timetable(s): today + yesterday if 00:00..03:00 IST for >24:00 trips
       const ttRuns: Array<{ timetable: Timetable; baseMin: number; dayOffsetSec: number }> = [
         {
           timetable: resolveTimetable(getTimetableKeyForDate(timeCtx.dateStr)),
@@ -283,18 +342,19 @@ export async function planRoutesMinotor(
         });
       }
 
-      const modeSets: Array<Set<RouteType>> = [];
-      const allRt = new Set<RouteType>();
-      if (busAllowed) allRt.add(RouteTypes.BUS);
-      if (metroAllowed) {
-        allRt.add(RouteTypes.SUBWAY);
-        allRt.add(RouteTypes.RAIL);
-        allRt.add(RouteTypes.TRAM);
-      }
-      modeSets.push(allRt);
+      const metroSet = new Set<RouteType>([RouteTypes.SUBWAY, RouteTypes.RAIL, RouteTypes.TRAM]);
+      const busSet = new Set<RouteType>([RouteTypes.BUS]);
+      const allRt = new Set<RouteType>([
+        ...(busAllowed ? busSet : []),
+        ...(metroAllowed ? metroSet : []),
+      ]);
+
+      const modeSets: Array<{ rtSet: Set<RouteType>; label: 'all' | 'metro' | 'bus' }> = [
+        { rtSet: allRt, label: 'all' },
+      ];
       if (busAllowed && metroAllowed) {
-        modeSets.push(new Set([RouteTypes.SUBWAY, RouteTypes.RAIL, RouteTypes.TRAM]));
-        modeSets.push(new Set([RouteTypes.BUS]));
+        modeSets.push({ rtSet: metroSet, label: 'metro' });
+        modeSets.push({ rtSet: busSet, label: 'bus' });
       }
 
       for (const { timetable, baseMin, dayOffsetSec } of ttRuns) {
@@ -303,172 +363,177 @@ export async function planRoutesMinotor(
         for (let accIdx = 0; accIdx < accessStops.length; accIdx++) {
           const acc = accessStops[accIdx]!;
           const accessWalkMin = Math.ceil(acc.durationSeconds / 60);
-          // Query +10 min offset on primary stops only to keep search fast
-          const depOffsetsMin = accIdx < 3 ? [0, 10] : [0];
+          const depOffsetsMin = [0];
 
-          for (const rtSet of modeSets) {
-            for (const offsetMin of depOffsetsMin) {
-              const queryDepMin = baseMin + accessWalkMin + offsetMin;
-              const query = new Query.Builder()
-                .from(acc.stop.id)
-                .to(destStopIds)
-                .departureTime(queryDepMin)
-                .maxTransfers(maxTransfers)
-                .minTransferTime(3)
-                .maxDuration(ROUTING_CAPS.MAX_JOURNEY_SECONDS / 60)
-                .transportModes(rtSet)
-                .build();
+          for (const { rtSet, label: modeLabel } of modeSets) {
+            if (modeLabel === 'metro' && !acc.isMetro) continue;
+            if (modeLabel === 'bus' && acc.isMetro) continue;
 
-              const result = router.route(query);
+            for (const eg of egressStops) {
+              if (modeLabel === 'metro' && !eg.isMetro) continue;
+              if (modeLabel === 'bus' && eg.isMetro) continue;
 
-              // Extract routes for both maxTransfers and 0-transfer direct from the single RAPTOR run
-              const transferCaps = maxTransfers > 0 ? [maxTransfers, 0] : [0];
-              for (const xferLimit of transferCaps) {
-                const mRoute = result.bestRoute(destStopIds, xferLimit);
-                if (!mRoute || mRoute.legs.length === 0) continue;
+              const singleTarget = new Set<number>([eg.stop.id]);
 
-                // Collapse leading/trailing transfer legs into access/egress to prevent consecutive walks
-                const legs = [...mRoute.legs];
-                if (!isVehicleLeg(legs[0]!)) continue;
-                if (!isVehicleLeg(legs[legs.length - 1]!)) continue;
+              for (const offsetMin of depOffsetsMin) {
+                const queryDepMin = baseMin + accessWalkMin + offsetMin;
+                const query = new Query.Builder()
+                  .from(acc.stop.id)
+                  .to(singleTarget)
+                  .departureTime(queryDepMin)
+                  .maxTransfers(maxTransfers)
+                  .minTransferTime(3)
+                  .maxDuration(ROUTING_CAPS.MAX_JOURNEY_SECONDS / 60)
+                  .transportModes(rtSet)
+                  .build();
 
-                const lastStop = legs[legs.length - 1]!.to;
-                const eg = egressById.get(lastStop.id);
-                if (!eg) continue;
+                const result = router.route(query);
+                const transferCaps = maxTransfers > 0 ? [maxTransfers, 0] : [0];
 
-                const steps: LabelStep[] = [];
-                let totalCo2 = 0;
-                let totalDist = 0;
-                let totalWalk = acc.distanceMeters + eg.distanceMeters;
-                let vehicleLegsCount = 0;
-                let validCarbon = true;
+                for (const xferLimit of transferCaps) {
+                  const mRoute = result.bestRoute(singleTarget, xferLimit);
+                  if (!mRoute || mRoute.legs.length === 0) continue;
 
-                // Access walk step
-                steps.push({
-                  mode: 'walk',
-                  from: request.origin,
-                  to: { lat: acc.stop.lat!, lon: acc.stop.lon! },
-                  fromName: request.origin.label,
-                  toName: acc.stop.name,
-                  depSec: departSec,
-                  arrSec: departSec + acc.durationSeconds,
-                  distanceMeters: acc.distanceMeters,
-                  co2eGrams: 0,
-                  geometry: acc.geometry,
-                  factorId: walkFactor.factorId,
-                  factorVersion: walkFactor.factorVersion,
-                  timeSource: 'routed_estimate',
-                });
-                totalDist += acc.distanceMeters;
+                  const legs = [...mRoute.legs];
+                  if (!isVehicleLeg(legs[0]!)) continue;
+                  if (!isVehicleLeg(legs[legs.length - 1]!)) continue;
 
-                for (const leg of legs) {
-                  const fromLatLon: LatLon = {
-                    lat: leg.from.lat ?? request.origin.lat,
-                    lon: leg.from.lon ?? request.origin.lon,
-                  };
-                  const toLatLon: LatLon = {
-                    lat: leg.to.lat ?? request.destination.lat,
-                    lon: leg.to.lon ?? request.destination.lon,
-                  };
+                  const steps: LabelStep[] = [];
+                  let totalCo2 = 0;
+                  let totalDist = 0;
+                  let totalWalk = acc.distanceMeters + eg.distanceMeters;
+                  let vehicleLegsCount = 0;
+                  let validCarbon = true;
 
-                  if (isVehicleLeg(leg)) {
-                    vehicleLegsCount++;
-                    const mode = minotorRouteTypeToMode(leg.route.type);
-                    const distM = Math.max(
-                      100,
-                      Math.round(haversineMeters(fromLatLon, toLatLon) * 1.2)
-                    );
-                    const carbon = calculateLegEmissions(mode, distM, undefined, undefined, registry);
-                    if (carbon.co2eGrams === null || carbon.confidence === 'missing') {
-                      validCarbon = false;
-                      break;
+                  // Access walk
+                  steps.push({
+                    mode: 'walk',
+                    from: request.origin,
+                    to: { lat: acc.stop.lat!, lon: acc.stop.lon! },
+                    fromName: request.origin.label,
+                    toName: acc.stop.name,
+                    depSec: departSec,
+                    arrSec: departSec + acc.durationSeconds,
+                    distanceMeters: acc.distanceMeters,
+                    co2eGrams: 0,
+                    geometry: acc.geometry,
+                    factorId: walkFactor.factorId,
+                    factorVersion: walkFactor.factorVersion,
+                    timeSource: 'routed_estimate',
+                  });
+                  totalDist += acc.distanceMeters;
+
+                  for (const leg of legs) {
+                    const fromLatLon: LatLon = {
+                      lat: leg.from.lat ?? request.origin.lat,
+                      lon: leg.from.lon ?? request.origin.lon,
+                    };
+                    const toLatLon: LatLon = {
+                      lat: leg.to.lat ?? request.destination.lat,
+                      lon: leg.to.lon ?? request.destination.lon,
+                    };
+
+                    if (isVehicleLeg(leg)) {
+                      vehicleLegsCount++;
+                      const mode = minotorRouteTypeToMode(leg.route.type);
+                      const { distanceMeters: distM, geometry } = computeVehicleLegPath(
+                        timetable,
+                        deps.stopsIndex,
+                        leg,
+                        fromLatLon,
+                        toLatLon
+                      );
+                      const carbon = calculateLegEmissions(mode, distM, undefined, undefined, registry);
+                      if (carbon.co2eGrams === null || carbon.confidence === 'missing') {
+                        validCarbon = false;
+                        break;
+                      }
+                      const depS = leg.departureTime * 60 + dayOffsetSec;
+                      const arrS = leg.arrivalTime * 60 + dayOffsetSec;
+                      steps.push({
+                        mode,
+                        from: fromLatLon,
+                        to: toLatLon,
+                        fromName: leg.from.name,
+                        toName: leg.to.name,
+                        depSec: depS,
+                        arrSec: arrS,
+                        distanceMeters: distM,
+                        co2eGrams: carbon.co2eGrams,
+                        routeId: leg.route.name,
+                        tripId: `${leg.route.name}:${leg.departureTime}`,
+                        geometry,
+                        factorId: carbon.factorId,
+                        factorVersion: carbon.factorVersion,
+                        timeSource: 'scheduled',
+                      });
+                      totalCo2 += carbon.co2eGrams;
+                      totalDist += distM;
+                    } else {
+                      const distM = Math.round(haversineMeters(fromLatLon, toLatLon) * 1.2);
+                      if (distM > maxWalkPerLeg) {
+                        validCarbon = false;
+                        break;
+                      }
+                      const durS = 'duration' in leg ? leg.duration * 60 : (leg.minTransferTime ?? 3) * 60;
+                      const prevArr = steps[steps.length - 1]!.arrSec;
+                      steps.push({
+                        mode: 'walk',
+                        from: fromLatLon,
+                        to: toLatLon,
+                        fromName: leg.from.name,
+                        toName: leg.to.name,
+                        depSec: prevArr,
+                        arrSec: prevArr + durS,
+                        distanceMeters: distM,
+                        co2eGrams: 0,
+                        geometry: [fromLatLon, toLatLon],
+                        factorId: walkFactor.factorId,
+                        factorVersion: walkFactor.factorVersion,
+                        timeSource: 'routed_estimate',
+                      });
+                      totalWalk += distM;
+                      totalDist += distM;
                     }
-                    const depS = leg.departureTime * 60 + dayOffsetSec;
-                    const arrS = leg.arrivalTime * 60 + dayOffsetSec;
-                    steps.push({
-                      mode,
-                      from: fromLatLon,
-                      to: toLatLon,
-                      fromName: leg.from.name,
-                      toName: leg.to.name,
-                      depSec: depS,
-                      arrSec: arrS,
-                      distanceMeters: distM,
-                      co2eGrams: carbon.co2eGrams,
-                      routeId: leg.route.name,
-                      tripId: `${leg.route.name}:${leg.departureTime}`,
-                      geometry: [fromLatLon, toLatLon],
-                      factorId: carbon.factorId,
-                      factorVersion: carbon.factorVersion,
-                      timeSource: 'scheduled',
-                    });
-                    totalCo2 += carbon.co2eGrams;
-                    totalDist += distM;
-                  } else {
-                    // Transfer walk leg
-                    const distM = Math.round(haversineMeters(fromLatLon, toLatLon) * 1.2);
-                    if (distM > maxWalkPerLeg) {
-                      validCarbon = false;
-                      break;
-                    }
-                    const durS = 'duration' in leg ? leg.duration * 60 : (leg.minTransferTime ?? 3) * 60;
-                    const prevArr = steps[steps.length - 1]!.arrSec;
-                    steps.push({
-                      mode: 'walk',
-                      from: fromLatLon,
-                      to: toLatLon,
-                      fromName: leg.from.name,
-                      toName: leg.to.name,
-                      depSec: prevArr,
-                      arrSec: prevArr + durS,
-                      distanceMeters: distM,
-                      co2eGrams: 0,
-                      geometry: [fromLatLon, toLatLon],
-                      factorId: walkFactor.factorId,
-                      factorVersion: walkFactor.factorVersion,
-                      timeSource: 'routed_estimate',
-                    });
-                    totalWalk += distM;
-                    totalDist += distM;
                   }
+
+                  if (!validCarbon || vehicleLegsCount === 0) continue;
+
+                  // Egress walk + final arrival INCLUDING egress walk
+                  const lastTransitArr = steps[steps.length - 1]!.arrSec;
+                  const finalArrSec = lastTransitArr + eg.durationSeconds;
+                  const totalDuration = finalArrSec - departSec;
+                  if (totalDuration < 0 || totalDuration > ROUTING_CAPS.MAX_JOURNEY_SECONDS) continue;
+
+                  steps.push({
+                    mode: 'walk',
+                    from: { lat: eg.stop.lat!, lon: eg.stop.lon! },
+                    to: request.destination,
+                    fromName: eg.stop.name,
+                    toName: request.destination.label,
+                    depSec: lastTransitArr,
+                    arrSec: finalArrSec,
+                    distanceMeters: eg.distanceMeters,
+                    co2eGrams: 0,
+                    geometry: eg.geometry,
+                    factorId: walkFactor.factorId,
+                    factorVersion: walkFactor.factorVersion,
+                    timeSource: 'routed_estimate',
+                  });
+                  totalDist += eg.distanceMeters;
+
+                  rawCandidates.push({
+                    durationSeconds: totalDuration,
+                    co2eGrams: Math.round(totalCo2 * 100) / 100,
+                    transfers: Math.max(0, vehicleLegsCount - 1),
+                    walkMeters: totalWalk,
+                    distanceMeters: totalDist,
+                    hasFrequencyEstimate: false,
+                    hasRoutedEstimate: true,
+                    hasScheduled: true,
+                    steps,
+                  });
                 }
-
-                if (!validCarbon || vehicleLegsCount === 0) continue;
-
-                // Egress walk step
-                const lastTransitArr = steps[steps.length - 1]!.arrSec;
-                const finalArrSec = lastTransitArr + eg.durationSeconds;
-                const totalDuration = finalArrSec - departSec;
-                if (totalDuration < 0 || totalDuration > ROUTING_CAPS.MAX_JOURNEY_SECONDS) continue;
-
-                steps.push({
-                  mode: 'walk',
-                  from: { lat: eg.stop.lat!, lon: eg.stop.lon! },
-                  to: request.destination,
-                  fromName: eg.stop.name,
-                  toName: request.destination.label,
-                  depSec: lastTransitArr,
-                  arrSec: finalArrSec,
-                  distanceMeters: eg.distanceMeters,
-                  co2eGrams: 0,
-                  geometry: eg.geometry,
-                  factorId: walkFactor.factorId,
-                  factorVersion: walkFactor.factorVersion,
-                  timeSource: 'routed_estimate',
-                });
-                totalDist += eg.distanceMeters;
-
-                rawCandidates.push({
-                  durationSeconds: totalDuration,
-                  co2eGrams: Math.round(totalCo2 * 100) / 100,
-                  transfers: Math.max(0, vehicleLegsCount - 1),
-                  walkMeters: totalWalk,
-                  distanceMeters: totalDist,
-                  hasFrequencyEstimate: false,
-                  hasRoutedEstimate: true,
-                  hasScheduled: true,
-                  steps,
-                });
               }
             }
           }
