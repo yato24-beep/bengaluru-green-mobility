@@ -152,7 +152,7 @@ function normalizeYmd(gtfsDate: string): string {
   return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
 }
 
-async function downloadAndHash(url: string, destPath: string): Promise<{ sha256: string; downloadedAt: string }> {
+export async function downloadAndHash(url: string, destPath: string): Promise<{ sha256: string; downloadedAt: string }> {
   if (!fs.existsSync(destPath)) {
     console.log(`Downloading ${url} ...`);
     const res = await fetch(url);

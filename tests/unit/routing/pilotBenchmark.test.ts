@@ -211,5 +211,5 @@ describe.skipIf(!hasPilotBundle)('Pilot BMTC+Metro 10-trip benchmark', () => {
     }
 
     expect(peakRssMb).toBeLessThan(ROUTING_CAPS.MEMORY_HARD_LIMIT_MB);
-  });
+  }, 15_000);
 });

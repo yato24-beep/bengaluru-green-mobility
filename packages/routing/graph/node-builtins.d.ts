@@ -7,6 +7,7 @@ declare module 'node:fs' {
   export function mkdirSync(path: string, options?: { recursive?: boolean }): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function readFileSync(path: string, encoding: 'utf8'): string;
+  export function readFileSync(path: string): Uint8Array;
   export function writeFileSync(path: string, data: string | Uint8Array): void;
   export function statSync(path: string): { mtime: Date; size: number };
   export function openSync(path: string, flags: string): number;
@@ -25,10 +26,16 @@ declare module 'node:fs' {
     on(event: 'data', cb: (chunk: Uint8Array | string) => void): unknown;
     on(event: 'end', cb: () => void): unknown;
     on(event: 'error', cb: (err: Error) => void): unknown;
+    pause(): void;
+    resume(): void;
   };
-  export function createWriteStream(path: string): {
-    write(chunk: Uint8Array): boolean;
+  export function createWriteStream(
+    path: string,
+    options?: { encoding?: 'utf8' }
+  ): {
+    write(chunk: Uint8Array | string): boolean;
     end(cb?: () => void): void;
+    once(event: 'drain', cb: () => void): unknown;
     on(event: 'error', cb: (err: Error) => void): unknown;
   };
 }
@@ -62,8 +69,13 @@ declare module 'node:child_process' {
   export function execFileSync(
     file: string,
     args: string[],
-    options?: { stdio?: 'inherit' }
+    options?: { stdio?: 'inherit'; encoding?: undefined }
   ): Buffer;
+  export function execFileSync(
+    file: string,
+    args: string[],
+    options: { encoding: 'utf8' }
+  ): string;
 }
 
 declare namespace NodeJS {
@@ -72,6 +84,7 @@ declare namespace NodeJS {
 
 declare const process: {
   argv: string[];
+  execPath: string;
   cwd(): string;
   exit(code?: number): never;
   memoryUsage(): { rss: number; heapTotal: number; heapUsed: number };
