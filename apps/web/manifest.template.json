@@ -1,6 +1,6 @@
 {
-  "name": "Zephyr",
-  "short_name": "Zephyr",
+  "name": "%BRAND_NAME%",
+  "short_name": "%BRAND_NAME%",
   "description": "Clean-air multimodal journey planner for Bengaluru",
   "start_url": "/",
   "display": "standalone",

@@ -1,8 +1,8 @@
 /**
- * The product name, in one place for the web app.
- *
- * The canonical value is `service.name` in apps/api/src/config/model.config.json;
- * `/api/meta` sends it as `service.name` and the UI prefers that. This constant
- * is the fallback before that request returns, and it must match the config file.
+ * The product name, injected by the Vite build from `service.name` in
+ * apps/api/src/config/model.config.json (see apps/web/vite.config.ts).
+ * It is not written by hand anywhere in the web app.
  */
-export const BRAND_NAME = 'Zephyr';
+declare const __BRAND_NAME__: string;
+
+export const BRAND_NAME: string = __BRAND_NAME__;

@@ -7,6 +7,12 @@ import { setupServer } from 'msw/node';
  * timeout-free 500s, empty bodies and provider errors. No request reaches the
  * network: msw fails the test on any unhandled request.
  */
+// The Google Places and TomTom adapters are key-gated: with no key they return [] or
+// null before they call the network, and msw never sees a request. CI has no .env, so
+// set a dummy key for each. The requests are still intercepted, never sent.
+process.env.GOOGLE_MAPS_API_KEY = 'test-google-key';
+process.env.TOMTOM_API_KEY = 'test-tomtom-key';
+
 const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
