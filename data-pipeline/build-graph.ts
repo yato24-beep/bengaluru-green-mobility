@@ -188,7 +188,8 @@ async function main(): Promise<void> {
   const work = workDir();
   await mkdir(work, { recursive: true });
 
-  const source = process.env.OSM_PBF_URL ?? 'https://download.geofabrik.de/asia/india/karnataka-latest.osm.pbf';
+  // data-build.yml passes an empty string when the secret is missing, so `||`, not `??`.
+  const source = process.env.OSM_PBF_URL || 'https://download.geofabrik.de/asia/india/karnataka-latest.osm.pbf';
   const pbf = resolve(work, 'source.osm.pbf');
   const clipped = resolve(work, 'bengaluru.osm.pbf');
 
