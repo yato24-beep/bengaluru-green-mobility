@@ -1,0 +1,37 @@
+{
+  "$comment": "Mode metadata shared by the API meta endpoint and the planner UI. Colours are colour-blind-safe and always paired with a line style and icon.",
+  "modes": [
+    {
+      "id": "walk",
+      "label": "Walk",
+      "color": { "light": "#6F7F76", "dark": "#A5B3AB" },
+      "dash": true,
+      "locked": true,
+      "description": "Used to reach stops"
+    },
+    {
+      "id": "bus",
+      "label": "Bus",
+      "color": { "light": "#1D6FD1", "dark": "#6AA8F2" },
+      "dash": false,
+      "locked": false,
+      "description": "BMTC buses, frequency based"
+    },
+    {
+      "id": "metro",
+      "label": "Metro",
+      "color": { "light": "#8A44B0", "dark": "#C298E0" },
+      "dash": false,
+      "locked": false,
+      "description": "Namma Metro"
+    },
+    {
+      "id": "car",
+      "label": "Car",
+      "color": { "light": "#B8740A", "dark": "#E8B04A" },
+      "dash": false,
+      "locked": false,
+      "description": "Whole trip by car"
+    }
+  ]
+}

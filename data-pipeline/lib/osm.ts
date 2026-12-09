@@ -1,0 +1,104 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { createWriteStream, existsSync } from 'node:fs';
+import { mkdir, stat } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { pipeline as streamPipeline } from 'node:stream/promises';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import { log } from './log.js';
+
+export interface OsmFeature {
+  id: string;
+  geometry: { type: string; coordinates: unknown };
+  properties: Record<string, string | number | null>;
+}
+
+export function osmiumAvailable(): boolean {
+  const result = spawnSync('osmium', ['--version'], { stdio: 'ignore', shell: false });
+  return result.status === 0;
+}
+
+export async function download(url: string, target: string): Promise<void> {
+  if (existsSync(target)) {
+    const info = await stat(target);
+    if (info.size > 0) {
+      log(`reusing ${target} (${(info.size / 1_048_576).toFixed(1)} MB)`);
+      return;
+    }
+  }
+  await mkdir(dirname(target), { recursive: true });
+  log(`downloading ${url}`);
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status} ${url}`);
+  await streamPipeline(
+    Readable.fromWeb(response.body as unknown as WebReadableStream),
+    createWriteStream(target),
+  );
+  const info = await stat(target);
+  log(`downloaded ${(info.size / 1_048_576).toFixed(1)} MB -> ${target}`);
+}
+
+/** Clip the extract to the service bbox so the pipeline never parses all of India. */
+export async function extractBbox(
+  source: string,
+  target: string,
+  bbox: [number, number, number, number],
+): Promise<void> {
+  if (!osmiumAvailable()) throw new Error('osmium-tool is required (install osmium-tool in CI).');
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const result = spawnSync(
+    'osmium',
+    ['extract', '--bbox', `${minLon},${minLat},${maxLon},${maxLat}`, '--overwrite', '-o', target, source],
+    { stdio: 'inherit' },
+  );
+  if (result.status !== 0) throw new Error('osmium extract failed');
+}
+
+/**
+ * Stream ways as GeoJSON features. `osmium export` emits full geometry per way,
+ * so the pipeline never needs a node table in memory.
+ */
+export async function* readWays(
+  pbf: string,
+  bbox: [number, number, number, number],
+): AsyncGenerator<OsmFeature> {
+  if (!osmiumAvailable()) throw new Error('osmium-tool is required (install osmium-tool in CI).');
+  const [minLon, minLat, maxLon, maxLat] = bbox;
+  const child = spawn(
+    'osmium',
+    [
+      'export',
+      '--overwrite',
+      '-f',
+      'geojsonseq',
+      '--add-unique-id=type_id',
+      '--geometry-types=linestring,polygon',
+      '--output-format=geojsonseq',
+      '-b',
+      `${minLon},${minLat},${maxLon},${maxLat}`,
+      pbf,
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+
+  const stream = createInterface({ input: child.stdout! });
+  for await (const line of stream) {
+    if (!line.startsWith('{')) continue;
+    try {
+      const feature = JSON.parse(line) as OsmFeature;
+      yield feature;
+    } catch {
+      /* skip malformed lines */
+    }
+  }
+  await new Promise<void>((resolvePromise) => child.on('close', () => resolvePromise()));
+}
+
+export function defaultBbox(): [number, number, number, number] {
+  return [77.4, 12.78, 77.78, 13.16];
+}
+
+export function workDir(): string {
+  return resolve(process.cwd(), 'data-pipeline/work');
+}

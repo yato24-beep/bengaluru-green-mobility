@@ -1,0 +1,357 @@
+@import '@fontsource-variable/fraunces/index.css';
+@import '@fontsource-variable/archivo/index.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
+@import 'maplibre-gl/dist/maplibre-gl.css';
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg font-ui text-ink antialiased;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--surface);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2 {
+    @apply font-display;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.02;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .panel {
+    @apply border border-border bg-surface;
+    border-radius: 0;
+  }
+
+  /* Floating panels are framed like printed matter: ink rule, hard offset shadow. */
+  .floating {
+    border-radius: 0;
+    border: 1.5px solid var(--text);
+    background: var(--surface);
+    box-shadow: var(--shadow-offset);
+  }
+
+  /* Ticket-stub notch, bottom-right. */
+  .ticket {
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 13px),
+      calc(100% - 13px) 100%,
+      0 100%
+    );
+  }
+
+  .btn {
+    @apply inline-flex min-h-[42px] items-center justify-center gap-2 border px-3.5 text-ink transition-colors duration-150 ease-civic disabled:cursor-not-allowed disabled:opacity-55;
+    border-radius: 0;
+    border-color: var(--border-strong);
+    background: var(--surface);
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .btn:hover {
+    background: var(--surface-sunken);
+    border-color: var(--text);
+  }
+
+  .btn-primary {
+    border-color: var(--text);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  .btn-primary:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+  }
+
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .icon-btn {
+    @apply grid h-10 w-10 shrink-0 place-items-center border text-muted transition-colors duration-150 ease-civic hover:text-ink;
+    border-radius: 0;
+    border-color: var(--border-strong);
+    background: var(--surface);
+  }
+
+  .icon-btn:hover {
+    background: var(--surface-sunken);
+    border-color: var(--text);
+  }
+
+  .chip {
+    @apply inline-flex min-h-[32px] items-center gap-1.5 border px-3 text-ink transition-colors duration-150 ease-civic hover:bg-sunken;
+    border-radius: 0;
+    border-color: var(--border-strong);
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .input {
+    @apply h-[48px] w-full border px-3 text-[14px] text-ink placeholder:text-muted;
+    border-radius: 0;
+    border-color: var(--border-strong);
+    background: var(--surface);
+    transition:
+      border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .input:hover {
+    border-color: var(--text-muted);
+  }
+
+  .input:focus {
+    outline: none;
+    border-color: var(--text);
+    background: var(--surface-raised);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+
+  .label {
+    @apply text-muted;
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0;
+    background: var(--surface-sunken);
+  }
+
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--surface-raised) 70%, transparent),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+
+  .data-row {
+    @apply flex items-baseline justify-between gap-3 border-b border-border py-2 last:border-0;
+  }
+
+  .fade-rise {
+    animation: fadeRise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .scroll-fade {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 10px),
+      transparent 100%
+    );
+  }
+
+  /* Hairline rule used under section heads and in the hero. */
+  .rule {
+    height: 1px;
+    background: var(--border-strong);
+  }
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes fadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pinPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+
+/* MapLibre chrome: mono, square, paper. */
+.maplibregl-ctrl-attrib {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace !important;
+  font-size: 10px !important;
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--surface) 92%, transparent) !important;
+  color: var(--text-muted) !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--text-muted) !important;
+}
+
+.maplibregl-ctrl-attrib-button {
+  background-color: transparent !important;
+}
+
+.maplibregl-ctrl-group {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--text) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--shadow-offset) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  width: 38px !important;
+  height: 38px !important;
+  background: transparent !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border) !important;
+}
+
+.maplibregl-ctrl-icon {
+  filter: var(--ctrl-icon-filter, none);
+}
+
+[data-theme='dark'] .maplibregl-ctrl-icon {
+  filter: invert(1) hue-rotate(180deg) brightness(1.6);
+}
+
+.maplibregl-canvas:focus {
+  outline: none;
+}
+
+/* Station gauge: a printed dot with the NAQI ring. */
+.station-gauge {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.station-gauge::before {
+  content: '';
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2px solid var(--ring-color, var(--accent));
+  opacity: 0.9;
+}
+
+.map-pin-origin {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 3px solid var(--surface);
+  background: var(--primary);
+  animation: pinPulse 2.4s ease-out infinite;
+  cursor: grab;
+}
+
+.map-pin-destination {
+  width: 22px;
+  height: 30px;
+  cursor: grab;
+  color: var(--accent);
+}
+
+.map-pin-destination svg {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+
+.station-popup .maplibregl-popup-content {
+  border-radius: 0;
+  border: 1.5px solid var(--text);
+  background: var(--surface);
+  color: var(--text);
+  padding: 10px 12px;
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  font-size: 12px;
+  box-shadow: var(--shadow-offset);
+}
+
+.station-popup .maplibregl-popup-tip {
+  border-top-color: var(--surface) !important;
+}

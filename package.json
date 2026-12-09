@@ -1,0 +1,60 @@
+{
+  "name": "zephyr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zephyr - clean-air multimodal journey planner and city exposure dashboard for Bengaluru",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "build:shared": "tsc -p packages/shared",
+    "build:api": "tsc -p apps/api",
+    "build:web": "npm -w @zephyr/web run build",
+    "dev:api": "npm -w @zephyr/api run dev",
+    "dev:web": "npm -w @zephyr/web run dev",
+    "start": "node apps/api/dist/server.js",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/api --noEmit && npm -w @zephyr/web run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "pretest": "npm run build:shared && npm run build:api",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "probe:keys": "tsx scripts/probe-keys.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "fetch:data": "tsx scripts/fetch-data.ts",
+    "hash:password": "tsx scripts/hash-password.ts",
+    "check:contrast": "tsx scripts/check-contrast.ts",
+    "check:purity": "tsx scripts/check-purity.ts",
+    "seed": "npm -w @zephyr/api run seed",
+    "seed:clear": "npm -w @zephyr/api run seed:clear",
+    "data:graph": "tsx data-pipeline/build-graph.ts",
+    "data:localities": "tsx data-pipeline/build-localities.ts",
+    "data:transit": "tsx data-pipeline/build-transit.ts",
+    "data:verify": "tsx data-pipeline/verify.ts",
+    "check:routes": "tsx scripts/check-routes.ts",
+    "check:secrets": "tsx scripts/check-secrets.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.15.0",
+    "@lhci/cli": "^0.16.1",
+    "@types/node": "^22.10.0",
+    "autocannon": "^9.0.0",
+    "eslint": "^9.15.0",
+    "fflate": "^0.8.2",
+    "globals": "^15.12.0",
+    "msw": "^2.15.0",
+    "osm-pbf-parser": "^2.3.0",
+    "prettier": "^3.4.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.16.0",
+    "vitest": "^2.1.8"
+  }
+}

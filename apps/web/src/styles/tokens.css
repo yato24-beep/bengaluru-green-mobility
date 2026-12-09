@@ -1,0 +1,81 @@
+/*
+ * Signal: paper, ink and one signal orange. Light is the reference palette; dark is
+ * its own warm near-black scheme, never an inversion. Shapes are square on purpose —
+ * the only curves are map stops, status dots and the AQI ramp.
+ */
+:root {
+  --bg: #eee9db;
+  --surface: #f7f3e7;
+  --surface-raised: #fdfaf0;
+  --surface-sunken: #e6dfcd;
+  --border: #cdc4b0;
+  --border-strong: #a79d87;
+  --text: #14161a;
+  --text-muted: #625c4e;
+  --primary: #14161a;
+  --primary-hover: #2b2f36;
+  --primary-soft: #e2dac6;
+  --on-primary: #f7f3e7;
+  --accent: #d94a20;
+  /* Text-sized signal orange: the fill orange is only 3.8:1 on paper. */
+  --accent-text: #ac3914;
+  --accent-soft: #f6ddcf;
+  --focus-ring: #d94a20;
+  --success: #2c6b45;
+  --warning: #8a5a00;
+  --danger: #b3372f;
+
+  /* NAQI ramp: green → lime → yellow → orange → red → deep red. */
+  --ramp-1: #2e9e7b;
+  --ramp-2: #86bf68;
+  --ramp-3: #e2ca4c;
+  --ramp-4: #e8943a;
+  --ramp-5: #d2553b;
+  --ramp-6: #8e2c3f;
+
+  --mode-walk: #625c4e;
+  --mode-bus: #1d5fbf;
+  --mode-metro: #7a3fa0;
+  --mode-car: #9c6408;
+
+  /* The one tonal gradient, on the live-air card. */
+  --air-gradient: linear-gradient(158deg, #fbf7ec 0%, #f3eddc 58%, #f8e4d6 100%);
+  --shadow-offset: 5px 5px 0 color-mix(in srgb, #14161a 9%, transparent);
+}
+
+[data-theme='dark'] {
+  --bg: #12120f;
+  --surface: #1b1b16;
+  --surface-raised: #23231d;
+  --surface-sunken: #0d0d0a;
+  --border: #35342b;
+  --border-strong: #504d3f;
+  --text: #f0ebdd;
+  --text-muted: #a49d8b;
+  --primary: #f0ebdd;
+  --primary-hover: #ffffff;
+  --primary-soft: #2b2921;
+  --on-primary: #14161a;
+  --accent: #ff7a4d;
+  --accent-text: #ff8f66;
+  --accent-soft: #3a2318;
+  --focus-ring: #ff7a4d;
+  --success: #6ccb8e;
+  --warning: #e5b64a;
+  --danger: #f08a80;
+
+  --ramp-1: #3fbb92;
+  --ramp-2: #9ed178;
+  --ramp-3: #f0d95c;
+  --ramp-4: #f0a34d;
+  --ramp-5: #e2694b;
+  --ramp-6: #b03c50;
+
+  --mode-walk: #a49d8b;
+  --mode-bus: #6aa8f2;
+  --mode-metro: #c298e0;
+  --mode-car: #e8b04a;
+
+  --air-gradient: linear-gradient(158deg, #23231c 0%, #1b1b15 58%, #2b1c14 100%);
+  --shadow-offset: 5px 5px 0 rgba(0, 0, 0, 0.5);
+}

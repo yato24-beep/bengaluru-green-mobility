@@ -1,0 +1,267 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-12-07",
+  "notes": "Every coefficient used by the exposure and routing engines lives here with a value, unit, source URL and a status. Nothing numeric is hardcoded in engine code.",
+  "validation": {
+    "lowConfidenceMae": {
+      "value": 15,
+      "unit": "ug/m3",
+      "sourceUrl": "https://www.who.int/publications/i/item/9789240034228",
+      "status": "literature",
+      "note": "WHO 24-hour PM2.5 guideline. A leave-one-station-out error above this is material for a health-exposure number, so it downgrades route confidence."
+    }
+  },
+  "service": {
+    "name": "Zephyr",
+    "bbox": [77.4, 12.78, 77.78, 13.16],
+    "center": [12.9716, 77.5946],
+    "snapRadiusM": {
+      "value": 200,
+      "unit": "m",
+      "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway",
+      "status": "assumption",
+      "note": "Wider than the car radius so pins in dense layouts still resolve."
+    },
+    "carSnapRadiusM": {
+      "value": 150,
+      "unit": "m",
+      "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway",
+      "status": "assumption"
+    }
+  },
+  "field": {
+    "gridM": {
+      "value": 250,
+      "unit": "m",
+      "sourceUrl": "https://www.who.int/publications/i/item/9789240034228",
+      "status": "assumption",
+      "note": "Resolution of the background concentration grid."
+    },
+    "idwPower": {
+      "value": 2,
+      "unit": "exponent",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Inverse_distance_weighting",
+      "status": "literature"
+    },
+    "radiusM": {
+      "value": 8000,
+      "unit": "m",
+      "sourceUrl": "https://www.who.int/publications/i/item/9789240034228",
+      "status": "assumption"
+    },
+    "confidenceHigh": {
+      "value": 0.6,
+      "unit": "confidence",
+      "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6",
+      "status": "assumption"
+    },
+    "confidenceMedium": {
+      "value": 0.3,
+      "unit": "confidence",
+      "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6",
+      "status": "assumption"
+    },
+    "decayD0M": {
+      "value": 2500,
+      "unit": "m",
+      "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6",
+      "status": "assumption",
+      "note": "Confidence length scale for trusting the station interpolation over the regional model."
+    },
+    "staleHours": {
+      "value": 3,
+      "unit": "h",
+      "sourceUrl": "https://docs.openaq.org/",
+      "status": "assumption"
+    },
+    "cMin": {
+      "value": 2,
+      "unit": "ug/m3",
+      "sourceUrl": "https://www.who.int/publications/i/item/9789240034228",
+      "status": "assumption"
+    },
+    "cMax": {
+      "value": 800,
+      "unit": "ug/m3",
+      "sourceUrl": "https://www.who.int/publications/i/item/9789240034228",
+      "status": "assumption",
+      "note": "Physical upper clamp; above this a reading is treated as a sensor fault."
+    }
+  },
+  "road": {
+    "classFactor": {
+      "motorway": { "value": 1.6, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "trunk": { "value": 1.55, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "primary": { "value": 1.45, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "secondary": { "value": 1.3, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "tertiary": { "value": 1.15, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "unclassified": { "value": 1.0, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "residential": { "value": 0.9, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "living_street": { "value": 0.85, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "service": { "value": 0.8, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "pedestrian": { "value": 0.85, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "footway": { "value": 0.8, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "path": { "value": 0.75, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "cycleway": { "value": 0.9, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "steps": { "value": 0.9, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "rail": { "value": 0.95, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:railway", "status": "assumption" }
+    },
+    "nearMajor": {
+      "a": { "value": 0.7, "unit": "multiplier", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature", "note": "Near-road increment decays with distance; strongest for walking next to arterials." },
+      "lambdaM": { "value": 25, "unit": "m", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature" }
+    },
+    "greenB": { "value": 0.25, "unit": "multiplier", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption", "note": "Green share within 30 m reduces the segment multiplier." },
+    "liveTrafficMin": { "value": 0.4, "unit": "multiplier", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption", "note": "Floor for a live congestion ratio; lower values are treated as a feed error." },
+    "liveTrafficMax": { "value": 2.2, "unit": "multiplier", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption", "note": "Ceiling for a live congestion ratio." },
+    "trafficProfile": {
+      "motorway": { "value": [0.55, 0.5, 0.5, 0.55, 0.65, 0.8, 0.95, 1.1, 1.15, 1.05, 0.95, 0.95, 0.95, 0.95, 1.0, 1.05, 1.1, 1.15, 1.1, 0.95, 0.85, 0.75, 0.65, 0.6], "unit": "multiplier by hour", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption" },
+      "trunk": { "value": [0.55, 0.5, 0.5, 0.55, 0.65, 0.8, 0.95, 1.1, 1.15, 1.05, 0.95, 0.95, 0.95, 0.95, 1.0, 1.05, 1.1, 1.15, 1.1, 0.95, 0.85, 0.75, 0.65, 0.6], "unit": "multiplier by hour", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption" },
+      "primary": { "value": [0.6, 0.55, 0.5, 0.55, 0.65, 0.8, 0.95, 1.1, 1.2, 1.1, 0.95, 0.9, 0.9, 0.9, 0.95, 1.05, 1.15, 1.25, 1.2, 1.0, 0.85, 0.75, 0.7, 0.65], "unit": "multiplier by hour", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption" },
+      "others": { "value": [0.7, 0.65, 0.6, 0.6, 0.65, 0.75, 0.9, 1.05, 1.15, 1.05, 0.95, 0.9, 0.9, 0.9, 0.95, 1.0, 1.1, 1.15, 1.1, 1.0, 0.9, 0.8, 0.75, 0.7], "unit": "multiplier by hour", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption" }
+    }
+  },
+  "met": {
+    "windScale": { "value": 6, "unit": "m/s", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption", "note": "Dilution factor exp(-wind/windScale)." },
+    "rainWashoutPerMm": { "value": 0.06, "unit": "1/mm per hour", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption" },
+    "maxRainWashout": { "value": 0.5, "unit": "fraction", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption", "note": "Heavy rain cannot remove more than half of the near-road increment." },
+    "humidityBeta": { "value": 0.12, "unit": "multiplier", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption" },
+    "humidityRefPct": { "value": 50, "unit": "percent", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption", "note": "Reference humidity; 50% means no humidity adjustment." },
+    "factorMin": { "value": 0.35, "unit": "multiplier", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption", "note": "Floor for the combined weather multiplier (calm, dry, humid)." },
+    "factorMax": { "value": 1.6, "unit": "multiplier", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption", "note": "Ceiling for the combined weather multiplier (windy, wet, dry)." }
+  },
+  "modes": {
+    "walk": {
+      "speedKmh": { "value": 4.7, "unit": "km/h", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" },
+      "inhalationM3h": { "value": 1.6, "unit": "m3/h", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature", "note": "Adults walking at a moderate pace." },
+      "crossingPenaltyS": { "value": 20, "unit": "s", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "stepsFactor": { "value": 0.7, "unit": "speed multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+      "infiltration": {
+        "open": { "value": 1.0, "unit": "ratio", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" }
+      }
+    },
+    "waiting": {
+      "inhalationM3h": { "value": 0.9, "unit": "m3/h", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature" },
+      "infiltration": {
+        "open": { "value": 1.0, "unit": "ratio", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:public_transport", "status": "assumption" },
+        "enclosed": { "value": 0.85, "unit": "ratio", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:public_transport", "status": "assumption" }
+      }
+    },
+    "bus": {
+      "speedKmh": { "value": 18, "unit": "km/h", "sourceUrl": "https://github.com/Vonter/bmtc-gtfs", "status": "assumption", "note": "Fallback when a hop has no timetable row." },
+      "inhalationM3h": { "value": 0.75, "unit": "m3/h", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature" },
+      "infiltration": {
+        "ac": { "value": 0.4, "unit": "ratio", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" },
+        "nonAc": { "value": 0.85, "unit": "ratio", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" }
+      }
+    },
+    "metro": {
+      "speedKmh": { "value": 34, "unit": "km/h", "sourceUrl": "https://github.com/Vonter/bmrcl-gtfs", "status": "assumption" },
+      "inhalationM3h": { "value": 0.7, "unit": "m3/h", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature" },
+      "infiltration": {
+        "underground": { "value": 0.6, "unit": "ratio", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:tunnel", "status": "assumption" },
+        "elevated": { "value": 0.75, "unit": "ratio", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:bridge", "status": "assumption" },
+        "atGrade": { "value": 0.9, "unit": "ratio", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:railway", "status": "assumption" }
+      }
+    },
+    "car": {
+      "speedKmh": { "value": 24, "unit": "km/h", "sourceUrl": "https://www.tomtom.com/traffic-index/", "status": "assumption", "note": "Class default used when maxspeed is untagged." },
+      "inhalationM3h": { "value": 0.65, "unit": "m3/h", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "literature" },
+      "infiltration": {
+        "ac": { "value": 0.35, "unit": "ratio", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" },
+        "windowsOpen": { "value": 0.75, "unit": "ratio", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" }
+      }
+    }
+  },
+  "classSpeedKmh": {
+    "motorway": { "value": 55, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "trunk": { "value": 45, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "primary": { "value": 35, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "secondary": { "value": 30, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "tertiary": { "value": 25, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "unclassified": { "value": 22, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "residential": { "value": 20, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "living_street": { "value": 15, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" },
+    "service": { "value": 12, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption" }
+  },
+  "routing": {
+    "detourCap": { "value": 0.3, "unit": "fraction of fastest time", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "extraMinutes": { "value": 8, "unit": "min", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "maxTransfers": { "value": 2, "unit": "transfers", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Public_transport", "status": "assumption" },
+    "maxAccessM": { "value": 900, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Public_transport", "status": "assumption", "note": "Longest walk to or from a stop that will be used." },
+    "transferWalkM": { "value": 400, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Public_transport", "status": "assumption" },
+    "walkOnlyMaxKm": { "value": 3, "unit": "km", "sourceUrl": "https://www.epa.gov/expobox/exposure-factors-handbook-chapter-6", "status": "assumption" },
+    "carMinWidthM": { "value": 2.4, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:width", "status": "assumption", "note": "Typical car width 1.8 m plus clearance; narrower lanes are impassable." },
+    "narrowLanePenaltyS": { "value": 45, "unit": "s", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption" },
+    "corridorWidthM": { "value": 2500, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "serviceMaxM": { "value": 150, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:service", "status": "assumption" },
+    "transferDetourFactor": { "value": 1.3, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Public_transport", "status": "assumption" },
+    "minTransferS": { "value": 120, "unit": "s", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Public_transport", "status": "assumption" },
+    "accessDetourFactor": { "value": 1.35, "unit": "multiplier", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "balancedWeights": { "value": [0.02, 0.1, 0.35, 1, 4], "unit": "seconds per microgram", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "similarityM": { "value": 60, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "latencyBudgetMs": { "value": 2500, "unit": "ms", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "minTaggedSpeedKmh": { "value": 3, "unit": "km/h", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:maxspeed", "status": "assumption", "note": "A tagged maxspeed at or below this is treated as a bad tag." }
+  },
+  "privacy": {
+    "kAnonymity": { "value": 5, "unit": "journeys", "sourceUrl": "https://en.wikipedia.org/wiki/K-anonymity", "status": "literature" },
+    "rawRetentionDays": { "value": 90, "unit": "days", "sourceUrl": "https://en.wikipedia.org/wiki/Data_retention", "status": "assumption" }
+  },
+  "insights": {
+    "dailyLlmBudget": { "value": 150, "unit": "calls/day", "sourceUrl": "https://ai.google.dev/pricing", "status": "assumption" },
+    "manualRefreshPerHour": { "value": 5, "unit": "refreshes/hour", "sourceUrl": "https://ai.google.dev/pricing", "status": "assumption" },
+    "maxWords": { "value": 60, "unit": "words", "sourceUrl": "https://ai.google.dev/gemini-api/docs", "status": "assumption" }
+  },
+  "aqi": {
+    "pm25Breakpoints": {
+      "value": [0, 30, 60, 90, 120, 250, 380],
+      "unit": "ug/m3",
+      "sourceUrl": "https://cpcb.nic.in/National-Air-Quality-Index/",
+      "status": "literature",
+      "note": "CPCB National Air Quality Index PM2.5 breakpoints; verified against the current CPCB document at build time."
+    },
+    "indexRanges": {
+      "value": [0, 50, 100, 200, 300, 400, 500],
+      "unit": "index",
+      "sourceUrl": "https://cpcb.nic.in/National-Air-Quality-Index/",
+      "status": "literature"
+    },
+    "bandLabels": {
+      "value": ["Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe"],
+      "unit": "label",
+      "sourceUrl": "https://cpcb.nic.in/National-Air-Quality-Index/",
+      "status": "literature"
+    }
+  },
+  "seed": {
+    "days": { "value": 45, "unit": "days", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "journeysPerDay": { "value": 60, "unit": "journeys/day", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption" },
+    "bootJourneyCap": { "value": 300, "unit": "journeys", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption", "note": "Keeps first boot inside the Render free-tier CPU window." }
+  },
+  "transit": {
+    "bandCount": { "value": 6, "unit": "bands", "sourceUrl": "https://wiki.openstreetmap.org/wiki/GTFS", "status": "assumption" },
+    "acBusShare": { "value": 0.18, "unit": "fraction", "sourceUrl": "https://github.com/Vonter/bmtc-gtfs", "status": "assumption", "note": "Used only when the feed or route name does not mark AC." },
+    "bandSpeedFactor": { "value": [1.1, 0.8, 1.0, 0.8, 0.9, 1.15], "unit": "speed multiplier by band", "sourceUrl": "https://github.com/Vonter/bmtc-gtfs", "status": "assumption" },
+    "dwellS": { "value": 20, "unit": "s per intermediate stop", "sourceUrl": "https://github.com/Vonter/bmtc-gtfs", "status": "assumption" },
+    "shapeSnapToleranceM": { "value": 12, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/GTFS", "status": "assumption" }
+  },
+  "ingest": {
+    "stationDuplicateM": { "value": 150, "unit": "m", "sourceUrl": "https://docs.openaq.org/", "status": "assumption" },
+    "openAqTtlS": { "value": 900, "unit": "s", "sourceUrl": "https://docs.openaq.org/", "status": "assumption" },
+    "weatherTtlS": { "value": 1800, "unit": "s", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption" },
+    "camsTtlS": { "value": 3600, "unit": "s", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption" },
+    "trafficTtlS": { "value": 480, "unit": "s", "sourceUrl": "https://developer.tomtom.com/", "status": "assumption" },
+    "requestTimeoutMs": { "value": 8000, "unit": "ms", "sourceUrl": "https://docs.openaq.org/", "status": "assumption" }
+  },
+  "admin": {
+    "busWalkM": { "value": 400, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption", "note": "About a five-minute walk to a bus stop; beyond this the walk itself becomes the barrier." },
+    "metroWalkM": { "value": 800, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption", "note": "Ten-minute walk to a metro station." },
+    "noTransitBusM": { "value": 800, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption", "note": "Beyond this no bus stop counts as serving the area." },
+    "noTransitMetroM": { "value": 1500, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Routing", "status": "assumption", "note": "Beyond this no metro station counts as serving the area." },
+    "frequentBusMin": { "value": 20, "unit": "min", "sourceUrl": "https://github.com/Vonter/bmtc-gtfs", "status": "assumption", "note": "Median headway above this is treated as infrequent for a bus stop within walking distance." },
+    "frequentMetroMin": { "value": 12, "unit": "min", "sourceUrl": "https://github.com/Vonter/bmtc-gtfs", "status": "assumption" },
+    "arterialShareMin": { "value": 0.2, "unit": "fraction", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption", "note": "Share of road length within 700 m on motorway, trunk or primary for traffic to be named as a contributor." },
+    "majorRoadM": { "value": 500, "unit": "m", "sourceUrl": "https://wiki.openstreetmap.org/wiki/Key:highway", "status": "assumption", "note": "Distance from the cell centre to the nearest motorway, trunk or primary road." },
+    "slowWindMs": { "value": 3, "unit": "m/s", "sourceUrl": "https://open-meteo.com/en/docs", "status": "assumption", "note": "Below this, pollution is treated as dispersing slowly." },
+    "sparseStationM": { "value": 2500, "unit": "m", "sourceUrl": "https://cpcb.nic.in/", "status": "assumption", "note": "Beyond this the nearest monitor is too far to validate a cell; reported as a data caveat, not a cause." }
+  }
+}

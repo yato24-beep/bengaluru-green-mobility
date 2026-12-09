@@ -1,0 +1,26 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+.env.*.local
+apps/api/data/*.bin
+apps/api/data/*.gz
+apps/api/data/manifest*.json
+data-pipeline/work/
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+playwright-report/
+test-results/
+lighthouse-report/
+scratch/
+
+# local scratch (logs, preview state, screenshot output)
+.tmp/
+screenshots/
+docs/shots/
+.cloud-attachments/
+.freebuff/

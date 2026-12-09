@@ -1,0 +1,60 @@
+name: Data build
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 1 * *' # monthly, 02:00 UTC
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install osmium-tool
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      - run: npm ci
+      - run: npm run build:shared
+      - name: Build road graph
+        env:
+          OSM_PBF_URL: ${{ secrets.OSM_PBF_URL }}
+        run: npm run data:graph
+      - name: Build transit
+        env:
+          GTFS_BMTC_URL: ${{ secrets.GTFS_BMTC_URL }}
+          GTFS_BMRCL_URL: ${{ secrets.GTFS_BMRCL_URL }}
+        run: npm run data:transit
+      - name: Verify artifacts
+        run: npm run data:verify
+      - name: Package with a sha256 manifest
+        run: |
+          cd apps/api/data
+          gzip -9 -c graph.bin > graph.bin.gz
+          gzip -9 -c transit.bin > transit.bin.gz
+          node -e "
+            const {createHash}=require('crypto');const fs=require('fs');
+            const hash=(f)=>createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+            fs.writeFileSync('manifest.json', JSON.stringify({
+              'graph.bin': hash('graph.bin'),
+              'transit.bin': hash('transit.bin')
+            }, null, 2));
+          "
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ vars.DATA_RELEASE_TAG || 'data-latest' }}
+          name: Data ${{ vars.DATA_RELEASE_TAG || 'data-latest' }}
+          make_latest: true
+          files: |
+            apps/api/data/graph.bin.gz
+            apps/api/data/transit.bin.gz
+            apps/api/data/manifest.json
+      # The secrets context is not allowed inside `if`, so read it through env first.
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        if: ${{ env.RENDER_DEPLOY_HOOK != '' }}
+        run: curl -fsSL -X POST "$RENDER_DEPLOY_HOOK"

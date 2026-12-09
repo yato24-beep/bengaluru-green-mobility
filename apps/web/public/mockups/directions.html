@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zephyr — three directions</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { height: 100%; }
+      body { background: #0b0b0b; font-family: system-ui, sans-serif; }
+      .board { position: relative; height: 100vh; width: 100%; overflow: hidden; }
+      .map { position: absolute; inset: 0; }
+      .map svg { width: 100%; height: 100%; display: block; }
+      .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 18px 14px; }
+
+      /* ================= A — SIGNAL ================= */
+      .signal { background: #e9e3d3; color: #14161a; font-family: 'Archivo', sans-serif; }
+      .signal .map { background: #e9e3d3; }
+      .signal .sheet { background: #f3efe4; border-top: 2px solid #14161a; }
+      .signal .brand { display: flex; align-items: center; gap: 9px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: .22em; }
+      .signal .brand i { width: 11px; height: 11px; background: #e4572e; }
+      .signal .brand em { font-style: normal; color: #8a8578; letter-spacing: .16em; }
+      .signal h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 29px; line-height: .98; letter-spacing: -.02em; margin-top: 11px; }
+      .signal .hero { display: flex; align-items: flex-end; gap: 12px; margin-top: 10px; }
+      .signal .hero .num { font-family: 'Fraunces', serif; font-size: 56px; line-height: .78; letter-spacing: -.04em; }
+      .signal .hero .meta b { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .18em; color: #e4572e; }
+      .signal .hero .meta span { font-size: 10px; color: #8a8578; }
+      .signal .rule { height: 3px; background: #ddd6c6; margin-top: 9px; position: relative; }
+      .signal .rule i { position: absolute; inset: 0 auto 0 0; background: #e4572e; }
+      .signal .fields { margin-top: 12px; border-top: 1.5px solid #14161a; }
+      .signal .field { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1.5px solid #14161a; }
+      .signal .field label { font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: .18em; color: #8a8578; width: 40px; }
+      .signal .field b { font-size: 14px; font-weight: 600; }
+      .signal .modes { display: flex; gap: 5px; margin-top: 10px; }
+      .signal .modes span { font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: .12em; padding: 6px 10px; border: 1.5px solid #cfc7b5; color: #8a8578; }
+      .signal .modes span.on { border-color: #14161a; background: #14161a; color: #f3efe4; }
+      .signal .routes { margin-top: 11px; }
+      .signal .route { position: relative; padding: 9px 11px; border: 1.5px solid #14161a; margin-bottom: 6px; background: #f3efe4; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
+      .signal .route.sel { background: #14161a; color: #f3efe4; }
+      .signal .route header { display: flex; justify-content: space-between; align-items: baseline; }
+      .signal .tag { font-family: 'IBM Plex Mono', monospace; font-size: 8.5px; letter-spacing: .18em; color: #e4572e; }
+      .signal .time { font-family: 'Fraunces', serif; font-size: 24px; line-height: .9; }
+      .signal .time small { font-family: 'IBM Plex Mono', monospace; font-size: 8px; letter-spacing: .14em; margin-left: 3px; }
+      .signal .route p { font-size: 10.5px; margin-top: 4px; opacity: .72; }
+      .signal .route footer { display: flex; justify-content: space-between; font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: .06em; margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(20,22,26,.18); }
+      .signal .route.sel footer { border-color: rgba(243,239,228,.22); }
+
+      /* ================= B — AIR ================= */
+      .atmos { background: #060d0b; color: #eaf3ec; font-family: 'Instrument Sans', sans-serif; }
+      .atmos .map { background: radial-gradient(90% 70% at 60% 20%, #10241d, #060d0b 76%); }
+      .atmos .sheet { background: linear-gradient(180deg, #0b1713, #07100d 70%); border-radius: 30px 30px 0 0; border-top: 1px solid rgba(198,242,78,.18); box-shadow: 0 -20px 50px rgba(0,0,0,.55); }
+      .atmos .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+      .atmos .brand i { width: 8px; height: 8px; border-radius: 50%; background: #c6f24e; box-shadow: 0 0 12px #c6f24e; }
+      .atmos .hero { position: relative; margin-top: 9px; padding: 13px 15px 12px; border-radius: 22px; background: radial-gradient(120% 150% at 15% 5%, rgba(198,242,78,.2), rgba(14,27,22,.25) 60%, rgba(14,27,22,0) 100%), #0e1b16; border: 1px solid rgba(198,242,78,.16); overflow: hidden; }
+      .atmos .halo { position: absolute; right: -34px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, rgba(255,138,107,.55), rgba(255,138,107,0) 66%); animation: breathe 5.2s ease-in-out infinite; }
+      @keyframes breathe { 0%,100% { transform: scale(.84); opacity: .5 } 50% { transform: scale(1.14); opacity: .95 } }
+      .atmos .label { font-size: 9px; letter-spacing: .2em; text-transform: uppercase; color: #8fa79c; }
+      .atmos .num { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 60px; line-height: .8; letter-spacing: -.045em; margin-top: 5px; }
+      .atmos .num em { font-family: 'Instrument Serif', serif; font-style: italic; font-weight: 400; font-size: 21px; letter-spacing: 0; color: #c6f24e; margin-left: 5px; }
+      .atmos .sub { font-size: 10.5px; color: #8fa79c; margin-top: 7px; }
+      .atmos h1 { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 600; font-size: 21px; line-height: 1.1; letter-spacing: -.02em; margin-top: 11px; }
+      .atmos h1 em { font-family: 'Instrument Serif', serif; font-style: italic; font-weight: 400; color: #c6f24e; }
+      .atmos .fields { margin-top: 9px; border-radius: 17px; background: #0e1b16; border: 1px solid rgba(198,242,78,.12); padding: 1px 12px; }
+      .atmos .field { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+      .atmos .field + .field { border-top: 1px solid rgba(198,242,78,.1); }
+      .atmos .field i { width: 6px; height: 6px; border-radius: 50%; background: #7be0c0; }
+      .atmos .field i.end { background: #ff8a6b; }
+      .atmos .field span { font-size: 13px; }
+      .atmos .modes { display: flex; gap: 6px; margin-top: 9px; }
+      .atmos .modes span { flex: 1; text-align: center; font-size: 10px; padding: 7px 0; border-radius: 12px; background: rgba(198,242,78,.06); color: #8fa79c; border: 1px solid rgba(198,242,78,.1); }
+      .atmos .modes span.on { background: rgba(198,242,78,.16); color: #dffbb0; border-color: rgba(198,242,78,.38); }
+      .atmos .routes { margin-top: 10px; display: grid; gap: 6px; }
+      .atmos .route { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 19px; background: #0e1b16; border: 1px solid rgba(198,242,78,.1); }
+      .atmos .route.sel { background: linear-gradient(100deg, rgba(198,242,78,.2), rgba(123,224,192,.08)); border-color: rgba(198,242,78,.5); }
+      .atmos .route .t { font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -.03em; min-width: 54px; }
+      .atmos .route .t small { font-size: 9px; letter-spacing: .1em; color: #8fa79c; margin-left: 2px; }
+      .atmos .route .m { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #c6f24e; }
+      .atmos .route .d { font-size: 10.5px; color: #8fa79c; margin-top: 2px; }
+      .atmos .route .x { margin-left: auto; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; color: #ffb39c; }
+
+      /* ================= C — PRECISION ================= */
+      .grid { background: #e8eae6; color: #121314; font-family: 'Archivo', sans-serif; }
+      .grid .map { background: #e8eae6; }
+      .grid .sheet { background: #f2f3f1; border-top: 1px solid #121314; padding: 0 18px 12px; }
+      .grid .top { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #c9ccc8; }
+      .grid .brand { font-weight: 700; font-size: 11px; letter-spacing: .3em; }
+      .grid .top span { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #6d726f; letter-spacing: .06em; }
+      .grid h1 { font-weight: 600; font-size: 23px; line-height: 1.02; letter-spacing: -.03em; margin-top: 10px; }
+      .grid .metric { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #c9ccc8; border: 1px solid #c9ccc8; margin-top: 10px; }
+      .grid .cell { background: #f2f3f1; padding: 8px 11px; }
+      .grid .cell .k { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: .14em; color: #6d726f; }
+      .grid .cell .v { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 24px; letter-spacing: -.03em; margin-top: 2px; }
+      .grid .cell .v small { font-size: 9px; font-weight: 400; color: #6d726f; letter-spacing: 0; }
+      .grid .cell .v.blue { color: #0033ff; }
+      .grid .fields { margin-top: 10px; border: 1px solid #c9ccc8; }
+      .grid .field { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-bottom: 1px solid #c9ccc8; }
+      .grid .field:last-child { border-bottom: 0; }
+      .grid .field b { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: .14em; color: #6d726f; width: 32px; font-weight: 400; }
+      .grid .field span { font-size: 13px; font-weight: 500; }
+      .grid .field .tick { margin-left: auto; width: 7px; height: 7px; border-top: 1.5px solid #121314; border-right: 1.5px solid #121314; }
+      .grid .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: #c9ccc8; border: 1px solid #c9ccc8; border-top: 0; }
+      .grid .modes span { background: #f2f3f1; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 8.5px; letter-spacing: .1em; padding: 6px 0; color: #6d726f; }
+      .grid .modes span.on { background: #121314; color: #f2f3f1; }
+      .grid .routes { margin-top: 10px; }
+      .grid .rhead { display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: .14em; color: #6d726f; padding-bottom: 5px; border-bottom: 1px solid #121314; }
+      .grid .route { display: grid; grid-template-columns: 46px 1fr auto; gap: 9px; align-items: center; padding: 8px 0; border-bottom: 1px solid #c9ccc8; position: relative; }
+      .grid .route.sel::before { content: ''; position: absolute; left: -18px; top: 0; bottom: 0; width: 3px; background: #0033ff; }
+      .grid .route .n { font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 700; letter-spacing: -.04em; }
+      .grid .route .n small { font-size: 7.5px; letter-spacing: .12em; color: #6d726f; margin-left: 2px; }
+      .grid .route .lbl { font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: .16em; color: #0033ff; }
+      .grid .route .sub { font-size: 10px; color: #6d726f; margin-top: 1px; }
+      .grid .route .pct { font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+
+      /* one board at a time, no page scroll, so each captures cleanly */
+      .board { display: none; }
+      .board:target { display: block; }
+      html, body { overflow: hidden; }
+
+      .signal h1 { font-size: 26px; margin-top: 8px; }
+      .signal .hero { margin-top: 6px; }
+      .signal .hero .num { font-size: 50px; }
+      .signal .rule { margin-top: 7px; }
+      .signal .fields { margin-top: 9px; }
+      .signal .field { padding: 7px 0; }
+      .signal .modes { margin-top: 8px; }
+      .signal .routes { margin-top: 9px; }
+      .signal .route { padding: 7px 11px; margin-bottom: 5px; }
+
+      .atmos .num { font-size: 52px; }
+      .atmos h1 { font-size: 19px; margin-top: 9px; }
+      .atmos .hero { margin-top: 7px; padding: 11px 14px; }
+      .atmos .fields { margin-top: 8px; }
+      .atmos .field { padding: 7px 0; }
+      .atmos .routes { margin-top: 8px; gap: 5px; }
+      .atmos .route { padding: 8px 13px; }
+      .atmos .route .m { display: block; }
+      .atmos .route .d { display: block; }
+
+      .grid h1 { font-size: 21px; margin-top: 8px; }
+      .grid .metric { margin-top: 8px; }
+      .grid .fields { margin-top: 8px; }
+      .grid .field { padding: 7px 11px; }
+      .grid .routes { margin-top: 8px; }
+      .grid .route { padding: 7px 0; }
+    </style>
+  </head>
+  <body>
+    <!-- ============ A — SIGNAL ============ -->
+    <section class="board signal" id="signal">
+      <div class="map">
+        <svg viewBox="0 0 540 900" preserveAspectRatio="xMidYMid slice">
+          <g stroke="#d9d2c1" stroke-width="1">
+            <path d="M0 90H540M0 190H540M0 290H540M0 390H540M110 0V900M250 0V900M390 0V900" />
+          </g>
+          <path d="M40 300 L150 260 L210 170 L300 140 L350 60 L470 30" fill="none" stroke="#14161a" stroke-width="9" stroke-linejoin="round" />
+          <path d="M40 300 L150 260 L210 170 L300 140 L350 60 L470 30" fill="none" stroke="#e4572e" stroke-width="3" stroke-dasharray="2 14" />
+          <g font-family="IBM Plex Mono, monospace" font-size="13" text-anchor="middle">
+            <circle cx="40" cy="300" r="15" fill="#f3efe4" stroke="#14161a" stroke-width="2.5" /><text x="40" y="305" fill="#14161a">1</text>
+            <circle cx="300" cy="140" r="15" fill="#14161a" stroke="#14161a" stroke-width="2.5" /><text x="300" y="145" fill="#f3efe4">2</text>
+            <circle cx="470" cy="30" r="15" fill="#f3efe4" stroke="#14161a" stroke-width="2.5" /><text x="470" y="35" fill="#14161a">3</text>
+          </g>
+          <text x="24" y="352" font-family="Archivo, sans-serif" font-size="11" fill="#6f6a5c">Indiranagar</text>
+        </svg>
+      </div>
+      <div class="sheet">
+        <div class="brand"><i></i>ZEPHYR <em>/ BLR</em></div>
+        <h1>Breathe easier<br />on your commute.</h1>
+        <div class="hero">
+          <span class="num">85</span>
+          <div class="meta"><b>POOR</b><span>µg/m³ city mean · 5 stations</span></div>
+        </div>
+        <div class="rule"><i style="width: 62%"></i></div>
+        <div class="fields">
+          <div class="field"><label>FROM</label><b>Indiranagar</b></div>
+          <div class="field"><label>TO</label><b>Koramangala</b></div>
+        </div>
+        <div class="modes"><span class="on">WALK</span><span class="on">BUS</span><span>METRO</span><span class="on">CAR</span></div>
+        <div class="routes">
+          <article class="route sel">
+            <header><span class="tag">FASTEST</span><span class="time">37<small>MIN</small></span></header>
+            <p>Bus MF-5 · 6.3 km · 20.8 µg/m³</p>
+            <footer><span>1 WALK 1.6</span><span>2 BUS 30.4</span><span>3 WALK 4.7</span></footer>
+          </article>
+          <article class="route">
+            <header><span class="tag">BALANCED</span><span class="time">41<small>MIN</small></span></header>
+            <p>Bus 201 · 6.9 km · 17.2 µg/m³</p>
+            <footer><span>−17% DOSE</span><span>+4 MIN</span></footer>
+          </article>
+          <article class="route">
+            <header><span class="tag">CLEANEST</span><span class="time">46<small>MIN</small></span></header>
+            <p>Bus KBS-1 · 7.4 km · 14.6 µg/m³</p>
+            <footer><span>−30% DOSE</span><span>+9 MIN</span></footer>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ B — AIR ============ -->
+    <section class="board atmos" id="atmos">
+      <div class="map">
+        <svg viewBox="0 0 540 900" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="b1" cx="30%" cy="20%"><stop offset="0" stop-color="#c6f24e" stop-opacity=".55" /><stop offset="1" stop-color="#c6f24e" stop-opacity="0" /></radialGradient>
+            <radialGradient id="b2" cx="75%" cy="55%"><stop offset="0" stop-color="#ff8a6b" stop-opacity=".5" /><stop offset="1" stop-color="#ff8a6b" stop-opacity="0" /></radialGradient>
+          </defs>
+          <ellipse cx="150" cy="120" rx="260" ry="200" fill="url(#b1)" />
+          <ellipse cx="430" cy="230" rx="220" ry="190" fill="url(#b2)" />
+          <path d="M30 320 C130 300 190 210 290 170 S420 80 500 40" fill="none" stroke="#04100c" stroke-width="13" stroke-linecap="round" />
+          <path d="M30 320 C130 300 190 210 290 170 S420 80 500 40" fill="none" stroke="#c6f24e" stroke-width="5.5" stroke-linecap="round" />
+          <g font-family="Bricolage Grotesque, sans-serif" font-size="13" font-weight="700" text-anchor="middle">
+            <circle cx="30" cy="320" r="15" fill="#07100d" stroke="#c6f24e" stroke-width="2" /><text x="30" y="325" fill="#c6f24e">1</text>
+            <circle cx="290" cy="170" r="15" fill="#07100d" stroke="#c6f24e" stroke-width="2" /><text x="290" y="175" fill="#c6f24e">2</text>
+            <circle cx="500" cy="40" r="15" fill="#07100d" stroke="#c6f24e" stroke-width="2" /><text x="500" y="45" fill="#c6f24e">3</text>
+          </g>
+        </svg>
+      </div>
+      <div class="sheet">
+        <div class="brand"><i></i>Zephyr</div>
+        <div class="hero">
+          <div class="halo"></div>
+          <p class="label">Air right now</p>
+          <p class="num">85<em>poor</em></p>
+          <p class="sub">City mean · 5 stations · updated 1 h ago</p>
+        </div>
+        <h1>Find the <em>cleanest</em> way across Bengaluru.</h1>
+        <div class="fields">
+          <div class="field"><i></i><span>Indiranagar</span></div>
+          <div class="field"><i class="end"></i><span>Koramangala</span></div>
+        </div>
+        <div class="modes"><span class="on">Walk</span><span class="on">Bus</span><span>Metro</span><span class="on">Car</span></div>
+        <div class="routes">
+          <div class="route sel">
+            <span class="t">37<small>MIN</small></span>
+            <span><b class="m">Fastest</b><span class="d">Bus MF-5 · 20.8 µg/m³</span></span>
+            <span class="x">0%</span>
+          </div>
+          <div class="route">
+            <span class="t">41<small>MIN</small></span>
+            <span><b class="m">Balanced</b><span class="d">Bus 201 · 17.2 µg/m³</span></span>
+            <span class="x">−17%</span>
+          </div>
+          <div class="route">
+            <span class="t">46<small>MIN</small></span>
+            <span><b class="m">Cleanest</b><span class="d">Bus KBS-1 · 14.6 µg/m³</span></span>
+            <span class="x">−30%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ C — PRECISION ============ -->
+    <section class="board grid" id="precision">
+      <div class="map">
+        <svg viewBox="0 0 540 900" preserveAspectRatio="xMidYMid slice">
+          <g stroke="#c9ccc8" stroke-width="1">
+            <path d="M0 80H540M0 160H540M0 240H540M0 320H540M90 0V900M180 0V900M270 0V900M360 0V900M450 0V900" />
+          </g>
+          <path d="M0 160H540M270 0V900" stroke="#9aa09b" stroke-width="1.3" />
+          <path d="M40 320 L140 290 L200 210 L300 170 L360 90 L470 40" fill="none" stroke="#121314" stroke-width="8" stroke-linejoin="round" />
+          <path d="M40 320 L140 290 L200 210 L300 170 L360 90 L470 40" fill="none" stroke="#0033ff" stroke-width="2.4" stroke-dasharray="9 7" />
+          <g stroke="#0033ff" stroke-width="1.8" fill="none">
+            <circle cx="40" cy="320" r="13" /><circle cx="300" cy="170" r="13" /><circle cx="470" cy="40" r="13" />
+          </g>
+          <g font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" text-anchor="middle" fill="#0033ff">
+            <text x="40" y="324">1</text><text x="300" y="174">2</text><text x="470" y="44">3</text>
+          </g>
+          <g stroke="#121314" stroke-width="1.3" fill="none">
+            <path d="M16 296V320H40M276 146V170H300M446 16V40H470" />
+          </g>
+        </svg>
+      </div>
+      <div class="sheet">
+        <div class="top"><span class="brand">ZEPHYR</span><span>BLR 12.97N 77.59E</span></div>
+        <h1>Cleanest path,<br />measured hourly.</h1>
+        <div class="metric">
+          <div class="cell"><p class="k">CITY MEAN PM2.5</p><p class="v blue">85<small> µg/m³</small></p></div>
+          <div class="cell"><p class="k">BAND · STATIONS</p><p class="v">POOR<small> · 5</small></p></div>
+        </div>
+        <div class="fields">
+          <div class="field"><b>FROM</b><span>Indiranagar</span><i class="tick"></i></div>
+          <div class="field"><b>TO</b><span>Koramangala</span><i class="tick"></i></div>
+        </div>
+        <div class="modes"><span class="on">WALK</span><span class="on">BUS</span><span>METRO</span><span class="on">CAR</span></div>
+        <div class="routes">
+          <div class="rhead"><span>OBJECTIVE</span><span>MIN / DOSE</span></div>
+          <div class="route sel">
+            <span class="n">37<small>MIN</small></span>
+            <span><b class="lbl">FASTEST</b><p class="sub">MF-5 · 6.3 km · 3 legs</p></span>
+            <span class="pct">0%</span>
+          </div>
+          <div class="route">
+            <span class="n">41<small>MIN</small></span>
+            <span><b class="lbl">BALANCED</b><p class="sub">201 · 6.9 km · 3 legs</p></span>
+            <span class="pct">−17%</span>
+          </div>
+          <div class="route">
+            <span class="n">46<small>MIN</small></span>
+            <span><b class="lbl">CLEANEST</b><p class="sub">KBS-1 · 7.4 km · 3 legs</p></span>
+            <span class="pct">−30%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>
