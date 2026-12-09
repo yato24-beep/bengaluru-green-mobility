@@ -43,7 +43,7 @@ jobs:
             }, null, 2));
           "
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ vars.DATA_RELEASE_TAG || 'data-latest' }}
           name: Data ${{ vars.DATA_RELEASE_TAG || 'data-latest' }}
