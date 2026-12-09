@@ -10,6 +10,7 @@ import { setupServer } from 'msw/node';
 // The Google Places and TomTom adapters are key-gated: with no key they return [] or
 // null before they call the network, and msw never sees a request. CI has no .env, so
 // set a dummy key for each. The requests are still intercepted, never sent.
+process.env.OPENAQ_API_KEY = 'test-openaq-key';
 process.env.GOOGLE_MAPS_API_KEY = 'test-google-key';
 process.env.TOMTOM_API_KEY = 'test-tomtom-key';
 
